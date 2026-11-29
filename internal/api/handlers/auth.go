@@ -53,7 +53,7 @@ func truncateLogValue(s string, n int) string {
 
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -63,12 +63,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
 	if req.Username == "" || req.Password == "" {
-		http.Error(w, `{"error":"username and password required"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "username and password required")
 		return
 	}
 
@@ -95,14 +95,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		// meninggalkan jejak di log untuk insiden response. Username
 		// dipotong 64 karakter agar baris log tidak membengkak.
 		log.Printf("[Auth] Login failed for user %q from %s", truncateLogValue(req.Username, 64), middleware.ClientIP(r))
-		http.Error(w, `{"error":"invalid credentials"}`, http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 	log.Printf("[Auth] Login succeeded for user %q (role=%s) from %s", truncateLogValue(req.Username, 64), role, middleware.ClientIP(r))
 
 	token, expiresAt, err := middleware.GenerateToken(req.Username, role, snap.JWTSecret, 24, snap.SessionEpoch)
 	if err != nil {
-		http.Error(w, `{"error":"failed to generate token"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to generate token")
 		return
 	}
 
@@ -127,7 +127,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 // dan frontend selalu membersihkan state lokalnya walau respons ini 401.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -156,13 +156,13 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 // token tidak lagi tersedia di JavaScript.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	claims, ok := h.parseClaims(r)
 	if !ok {
-		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -179,7 +179,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 // (bcrypt) agar kredensial manajemen tidak bercampur dengan kredensial admin.
 func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	// Actor dihitung SEBELUM mutasi: mengatur auditor menaikkan epoch
@@ -196,7 +196,7 @@ func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
@@ -204,19 +204,19 @@ func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 	// sini agar klien mendapat 400 yang jelas, bukan 500 "failed to hash".
 	username := strings.TrimSpace(req.Username)
 	if username == "" || len(req.Password) < 8 || len(req.Password) > 72 {
-		http.Error(w, `{"error":"username required and password must be 8-72 characters"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "username required and password must be 8-72 characters")
 		return
 	}
 
 	snap := h.cfg.Snapshot()
 	if username == snap.AdminUsername {
-		http.Error(w, `{"error":"username already taken by admin"}`, http.StatusConflict)
+		writeError(w, http.StatusConflict, "username already taken by admin")
 		return
 	}
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, `{"error":"failed to hash password"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to hash password")
 		return
 	}
 
@@ -237,7 +237,7 @@ func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 			c.AuditorPassword = old.AuditorPassword
 			c.SessionEpoch = old.SessionEpoch
 		})
-		http.Error(w, `{"error":"failed to save config"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to save config")
 		return
 	}
 
@@ -281,7 +281,7 @@ func isBcryptHash(s string) bool {
 
 func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -289,7 +289,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	defer h.setupMu.Unlock()
 
 	if h.cfg.IsAdminConfigured() {
-		http.Error(w, `{"error":"password already configured"}`, http.StatusForbidden)
+		writeError(w, http.StatusForbidden, "password already configured")
 		return
 	}
 
@@ -299,7 +299,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
@@ -308,13 +308,13 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	// Batas 72 byte karena bcrypt menolak password yang lebih panjang.
 	username := strings.TrimSpace(req.Username)
 	if username == "" || len(req.Password) < 8 || len(req.Password) > 72 {
-		http.Error(w, `{"error":"username required and password must be 8-72 characters"}`, http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, "username required and password must be 8-72 characters")
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, `{"error":"failed to hash password"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to hash password")
 		return
 	}
 
@@ -335,7 +335,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 			c.AdminPassword = old.AdminPassword
 			c.SessionEpoch = old.SessionEpoch
 		})
-		http.Error(w, `{"error":"failed to save config"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to save config")
 		return
 	}
 

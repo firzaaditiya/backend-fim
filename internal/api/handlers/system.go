@@ -50,7 +50,7 @@ func NewSystemHandler(cfg *config.Config, s *scanner.Scanner) *SystemHandler {
 
 func (h *SystemHandler) GetInfo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -83,7 +83,7 @@ func (h *SystemHandler) GetInfo(w http.ResponseWriter, r *http.Request) {
 // Sengaja tidak mengembalikan data konfigurasi maupun status internal.
 func (h *SystemHandler) Health(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{

@@ -61,24 +61,24 @@ func (h *EventsHandler) release(ip string) {
 
 func (h *EventsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "streaming not supported"})
+		writeError(w, http.StatusInternalServerError, "streaming not supported")
 		return
 	}
 
 	if h.hub.Subscribers() >= sseMaxSubscribers {
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many event streams"})
+		writeError(w, http.StatusTooManyRequests, "too many event streams")
 		return
 	}
 
 	ip := middleware.ClientIP(r)
 	if !h.acquire(ip) {
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many event streams for this client"})
+		writeError(w, http.StatusTooManyRequests, "too many event streams for this client")
 		return
 	}
 	defer h.release(ip)

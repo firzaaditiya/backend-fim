@@ -18,7 +18,7 @@ func NewLedgerHandler(l *ledger.Ledger) *LedgerHandler {
 
 func (h *LedgerHandler) GetBlocks(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -42,7 +42,7 @@ func (h *LedgerHandler) GetBlocks(w http.ResponseWriter, r *http.Request) {
 	if search != "" || action != "" {
 		blocks, total, err := h.ledger.SearchBlocks(search, action, offset, limit)
 		if err != nil {
-			http.Error(w, `{"error":"failed to search blocks"}`, http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "failed to search blocks")
 			return
 		}
 		response = map[string]interface{}{
@@ -55,7 +55,7 @@ func (h *LedgerHandler) GetBlocks(w http.ResponseWriter, r *http.Request) {
 	} else {
 		blocks, total, err := h.ledger.GetBlocks(offset, limit)
 		if err != nil {
-			http.Error(w, `{"error":"failed to get blocks"}`, http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "failed to get blocks")
 			return
 		}
 		response = map[string]interface{}{
@@ -73,7 +73,7 @@ func (h *LedgerHandler) GetBlocks(w http.ResponseWriter, r *http.Request) {
 
 func (h *LedgerHandler) VerifyChain(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -89,13 +89,13 @@ func (h *LedgerHandler) VerifyChain(w http.ResponseWriter, r *http.Request) {
 // luar jalur resmi tanpa menunggu verifikasi terjadwal (T-06).
 func (h *LedgerHandler) VerifyBaseline(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	res, err := h.ledger.VerifyBaselineDigest()
 	if err != nil {
-		http.Error(w, `{"error":"failed to verify baseline"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to verify baseline")
 		return
 	}
 
@@ -107,13 +107,13 @@ func (h *LedgerHandler) VerifyBaseline(w http.ResponseWriter, r *http.Request) {
 // Cocok untuk arsip / audit / laporan skripsi.
 func (h *LedgerHandler) ExportLedger(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	exp, err := h.ledger.ExportAll(true)
 	if err != nil {
-		http.Error(w, `{"error":"failed to export ledger"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to export ledger")
 		return
 	}
 

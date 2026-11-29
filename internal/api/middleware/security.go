@@ -41,11 +41,18 @@ func Recover(logger *log.Logger, next http.Handler) http.Handler {
 				if logger != nil {
 					logger.Printf("[PANIC] %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
 				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusInternalServerError)
-				_ = json.NewEncoder(w).Encode(map[string]string{"error": "internal server error"})
+				WriteError(w, http.StatusInternalServerError, "internal server error")
 			}
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// WriteError menulis respons error JSON {"error": msg} dengan
+// Content-Type application/json. Dipakai seluruh API agar format error
+// seragam (http.Error selalu mengirim text/plain).
+func WriteError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }

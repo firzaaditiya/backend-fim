@@ -22,7 +22,7 @@ func NewMetricsHandler(l *ledger.Ledger) *MetricsHandler {
 //   - limit=<int>   (default 100, max 1000)
 func (h *MetricsHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -36,7 +36,7 @@ func (h *MetricsHandler) GetMetrics(w http.ResponseWriter, r *http.Request) {
 
 	metrics, err := h.ledger.GetMetrics(limit)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load metrics"})
+		writeError(w, http.StatusInternalServerError, "failed to load metrics")
 		return
 	}
 	if metrics == nil {

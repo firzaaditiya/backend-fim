@@ -22,13 +22,13 @@ func NewDashboardHandler(l *ledger.Ledger, s *scanner.Scanner) *DashboardHandler
 
 func (h *DashboardHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	counts, err := h.ledger.GetDashboardCounts()
 	if err != nil {
-		http.Error(w, `{"error":"failed to read dashboard counts"}`, http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "failed to read dashboard counts")
 		return
 	}
 
@@ -62,7 +62,7 @@ func (h *DashboardHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 func (h *DashboardHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 

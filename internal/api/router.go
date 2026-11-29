@@ -91,19 +91,15 @@ func NewRouter(
 		// OPTIONS. Preflight browser yang sah tetap lolos — ia di-cache
 		// 86400 detik lewat Access-Control-Max-Age di atas.
 		if path != "/api/v1/events" && !limiter.Allow(r) {
-			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "60")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"rate limit exceeded"}`))
+			middleware.WriteError(w, http.StatusTooManyRequests, "rate limit exceeded")
 			return
 		}
 
 		// -------- Rate limit login (lebih ketat) --------
 		if (path == loginPath || path == "/api/v1/setup") && !loginLimiter.Allow(r) {
-			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "60")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"rate limit exceeded: too many login attempts"}`))
+			middleware.WriteError(w, http.StatusTooManyRequests, "rate limit exceeded: too many login attempts")
 			return
 		}
 
@@ -124,9 +120,7 @@ func NewRouter(
 		if r.Method == http.MethodPost || r.Method == http.MethodPut ||
 			r.Method == http.MethodDelete || r.Method == http.MethodPatch {
 			if csrfOriginRejected(r, cfg.GetAllowedOrigins()) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusForbidden)
-				w.Write([]byte(`{"error":"forbidden: origin not allowed"}`))
+				middleware.WriteError(w, http.StatusForbidden, "forbidden: origin not allowed")
 				return
 			}
 		}
@@ -156,7 +150,7 @@ func NewRouter(
 		// sudah logout (jti di denylist ledger) juga ditolak di sini.
 		claims, ok := middleware.ParseClaimsWithRevocation(r, jwtSecret, cfg.GetSessionEpoch(), l.IsTokenRevoked)
 		if !ok {
-			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			middleware.WriteError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
 		isAuditor := claims.Role == middleware.RoleAuditor
@@ -164,7 +158,7 @@ func NewRouter(
 		// Helper: tolak auditor pada endpoint mutasi (read-only enforcement).
 		forbidAuditor := func() bool {
 			if isAuditor {
-				http.Error(w, `{"error":"forbidden: auditor is read-only"}`, http.StatusForbidden)
+				middleware.WriteError(w, http.StatusForbidden, "forbidden: auditor is read-only")
 				return true
 			}
 			return false
@@ -217,7 +211,7 @@ func NewRouter(
 				}
 				settingsHandler.UpdateSettings(w, r)
 			default:
-				http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+				middleware.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 			}
 
 		case path == "/api/v1/monitoring/start":

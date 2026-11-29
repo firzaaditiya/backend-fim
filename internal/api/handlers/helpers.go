@@ -34,6 +34,11 @@ func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 	_ = json.NewEncoder(w).Encode(data)
 }
 
+// writeError menulis respons error JSON {"error": msg}.
+func writeError(w http.ResponseWriter, status int, msg string) {
+	middleware.WriteError(w, status, msg)
+}
+
 // scanAndSaveBaseline menjalankan scan penuh secara eksklusif lalu mengganti
 // baseline. Guard TryStartScan mencegah scan manual bertabrakan dengan ticker.
 func scanAndSaveBaseline(sc *scanner.Scanner, l *ledger.Ledger) (int, error) {
@@ -82,13 +87,13 @@ func scanAndSaveBaseline(sc *scanner.Scanner, l *ledger.Ledger) (int, error) {
 func writeBaselineError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errScanBusy):
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "a scan is already running"})
+		writeError(w, http.StatusConflict, "a scan is already running")
 	case errors.Is(err, errNoFiles):
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "no files found; check that watch paths exist and contain files",
 		})
 	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "baseline operation failed"})
+		writeError(w, http.StatusInternalServerError, "baseline operation failed")
 	}
 }
 

@@ -47,7 +47,7 @@ func NewSettingsHandler(
 
 func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -92,7 +92,7 @@ func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
@@ -109,21 +109,21 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
 	if req.ScanIntervalSec != 0 && (req.ScanIntervalSec < scanner.MinIntervalSec || req.ScanIntervalSec > scanner.MaxIntervalSec) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("scan_interval_sec must be between %d and %d", scanner.MinIntervalSec, scanner.MaxIntervalSec)})
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("scan_interval_sec must be between %d and %d", scanner.MinIntervalSec, scanner.MaxIntervalSec))
 		return
 	}
 	if req.WorkerCount != 0 && (req.WorkerCount < scanner.MinWorkers || req.WorkerCount > scanner.MaxWorkers) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("worker_count must be between %d and %d", scanner.MinWorkers, scanner.MaxWorkers)})
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("worker_count must be between %d and %d", scanner.MinWorkers, scanner.MaxWorkers))
 		return
 	}
 	if req.BackupWebhookURL != nil {
 		if err := validateWebhookURL(*req.BackupWebhookURL); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
@@ -135,18 +135,18 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	// diam-diam mengabaikan.
 	envSnap := h.cfg.Snapshot()
 	if req.TelegramToken != "" && envSnap.TelegramTokenFromEnv {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "telegram_token is managed via environment (fim.env); remove it from fim.env to manage it here"})
+		writeError(w, http.StatusBadRequest, "telegram_token is managed via environment (fim.env); remove it from fim.env to manage it here")
 		return
 	}
 	if req.TelegramChatID != nil && envSnap.TelegramChatIDFromEnv {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "telegram_chat_id is managed via environment (fim.env); remove it from fim.env to manage it here"})
+		writeError(w, http.StatusBadRequest, "telegram_chat_id is managed via environment (fim.env); remove it from fim.env to manage it here")
 		return
 	}
 	// Pola pengecualian divalidasi sintaksnya sebelum disimpan (T-05):
 	// pola yang tidak valid tidak boleh masuk config.
 	if req.ExcludeGlobs != nil {
 		if err := scanner.ValidateGlobs(req.ExcludeGlobs); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
@@ -156,7 +156,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	if len(req.WatchPaths) > 0 {
 		watchPaths, err = validateWatchPaths(req.WatchPaths)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
@@ -195,7 +195,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	if req.AllowedOrigins != nil {
 		origins, err = validateOrigins(req.AllowedOrigins)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
@@ -267,7 +267,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 			c.AllowedOrigins = prev.AllowedOrigins
 		})
 		log.Printf("[Settings] Failed to persist config: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save settings"})
+		writeError(w, http.StatusInternalServerError, "failed to save settings")
 		return
 	}
 
@@ -292,23 +292,23 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 
 func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if h.scanner.IsRunning() {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "monitoring already running"})
+		writeError(w, http.StatusConflict, "monitoring already running")
 		return
 	}
 
 	baselineCount, err := h.ledger.GetBaselineCount()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read baseline"})
+		writeError(w, http.StatusInternalServerError, "failed to read baseline")
 		return
 	}
 	if baselineCount == 0 {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "initialize baseline before starting monitoring"})
+		writeError(w, http.StatusConflict, "initialize baseline before starting monitoring")
 		return
 	}
 
@@ -320,7 +320,7 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 	if err := h.cfg.Persist(); err != nil {
 		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save monitoring state"})
+		writeError(w, http.StatusInternalServerError, "failed to save monitoring state")
 		return
 	}
 
@@ -339,13 +339,13 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 
 func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if !h.scanner.IsRunning() {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "monitoring not running"})
+		writeError(w, http.StatusConflict, "monitoring not running")
 		return
 	}
 
@@ -357,7 +357,7 @@ func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request)
 	if err := h.cfg.Persist(); err != nil {
 		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = true })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save monitoring state"})
+		writeError(w, http.StatusInternalServerError, "failed to save monitoring state")
 		return
 	}
 
@@ -374,13 +374,13 @@ func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request)
 
 func (h *SettingsHandler) InitializeBaseline(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if h.scanner.IsRunning() {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "stop monitoring before re-initializing baseline"})
+		writeError(w, http.StatusConflict, "stop monitoring before re-initializing baseline")
 		return
 	}
 
@@ -418,7 +418,7 @@ func (h *SettingsHandler) InitializeBaseline(w http.ResponseWriter, r *http.Requ
 
 func (h *SettingsHandler) TestTelegram(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
@@ -430,7 +430,7 @@ func (h *SettingsHandler) TestTelegram(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Body != nil {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+			writeError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
 	}

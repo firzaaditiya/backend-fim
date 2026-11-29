@@ -32,7 +32,7 @@ func NewMaintenanceHandler(cfg *config.Config, s *scanner.Scanner, l *ledger.Led
 
 func (h *MaintenanceHandler) Enable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	// Actor dihitung di awal: mutasi di bawah tidak menaikkan epoch, tetapi
@@ -51,7 +51,7 @@ func (h *MaintenanceHandler) Enable(w http.ResponseWriter, r *http.Request) {
 
 func (h *MaintenanceHandler) Disable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
@@ -71,7 +71,7 @@ func (h *MaintenanceHandler) Disable(w http.ResponseWriter, r *http.Request) {
 // legitimately berubah tidak dilaporkan sebagai anomali.
 func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
@@ -92,7 +92,7 @@ func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Reque
 	// dari disk) sebelum rebuild.
 	qfiles, err := h.ledger.QuarantinedFiles()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to check quarantine state"})
+		writeError(w, http.StatusInternalServerError, "failed to check quarantine state")
 		return
 	}
 	if len(qfiles) > 0 {
@@ -111,7 +111,7 @@ func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Reque
 	// perubahan sebelumnya, jadi alasannya harus tercatat di ledger.
 	reason, ok := parseReason(r)
 	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason required (1-500 characters)"})
+		writeError(w, http.StatusBadRequest, "reason required (1-500 characters)")
 		return
 	}
 
@@ -163,7 +163,7 @@ func NewQuarantineHandler(cfg *config.Config, l *ledger.Ledger, hub *realtime.Hu
 // 0644 dan itu dilaporkan di respons agar admin tahu ada yang tidak persis.
 func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	actor := actorFromRequest(r, h.cfg, h.ledger)
@@ -172,7 +172,7 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 		Reason   string `json:"reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.FilePath == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file_path required"})
+		writeError(w, http.StatusBadRequest, "file_path required")
 		return
 	}
 
@@ -181,7 +181,7 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 	// di ledger bersama siapa yang melepas.
 	reason, ok := validateReason(req.Reason)
 	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reason required (1-500 characters)"})
+		writeError(w, http.StatusBadRequest, "reason required (1-500 characters)")
 		return
 	}
 
@@ -195,11 +195,11 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 
 	quarantined, err := h.ledger.IsCurrentlyQuarantined(cleanPath)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to verify quarantine state"})
+		writeError(w, http.StatusInternalServerError, "failed to verify quarantine state")
 		return
 	}
 	if !quarantined {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "file is not currently quarantined"})
+		writeError(w, http.StatusConflict, "file is not currently quarantined")
 		return
 	}
 
@@ -214,7 +214,7 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 		// Detail error OS dicatat di server saja; klien hanya mendapat
 		// pesan generik agar jalur filesystem tidak bocor ke respons.
 		log.Printf("[Quarantine] Release failed for %s: %v", cleanPath, err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to release file"})
+		writeError(w, http.StatusInternalServerError, "failed to release file")
 		return
 	}
 	// Catatan mode sudah tidak diperlukan lagi; kegagalan menghapusnya
@@ -259,12 +259,12 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 // pemindaian berikutnya sebagai DELETED.
 func (h *QuarantineHandler) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	files, err := h.ledger.QuarantinedFiles()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list quarantined files"})
+		writeError(w, http.StatusInternalServerError, "failed to list quarantined files")
 		return
 	}
 	type item struct {
@@ -307,15 +307,15 @@ func NewBackupHandler(mgr *backup.Manager) *BackupHandler {
 
 func (h *BackupHandler) Run(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	if h.mgr == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "backup manager not initialized"})
+		writeError(w, http.StatusServiceUnavailable, "backup manager not initialized")
 		return
 	}
 	if err := h.mgr.RunOnce("manual"); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
