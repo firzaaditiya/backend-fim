@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -306,13 +307,13 @@ func applyEnvOverrides(c *Config) {
 		c.WebhookSecret = v
 	}
 	if v := os.Getenv("FIM_SCAN_INTERVAL_SEC"); v != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 30 && n <= 86400 {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= scanner.MinIntervalSec && n <= scanner.MaxIntervalSec {
 			c.ScanIntervalSec = n
 			markEnv(c, "scan_interval_sec")
 		}
 	}
 	if v := os.Getenv("FIM_WORKER_COUNT"); v != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 1 && n <= 16 {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= scanner.MinWorkers && n <= scanner.MaxWorkers {
 			c.WorkerCount = n
 			markEnv(c, "worker_count")
 		}

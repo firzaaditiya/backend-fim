@@ -118,12 +118,12 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if req.ScanIntervalSec != 0 && (req.ScanIntervalSec < 30 || req.ScanIntervalSec > 86400) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scan_interval_sec must be between 30 and 86400"})
+	if req.ScanIntervalSec != 0 && (req.ScanIntervalSec < scanner.MinIntervalSec || req.ScanIntervalSec > scanner.MaxIntervalSec) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("scan_interval_sec must be between %d and %d", scanner.MinIntervalSec, scanner.MaxIntervalSec)})
 		return
 	}
-	if req.WorkerCount != 0 && (req.WorkerCount < 1 || req.WorkerCount > 16) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "worker_count must be between 1 and 16"})
+	if req.WorkerCount != 0 && (req.WorkerCount < scanner.MinWorkers || req.WorkerCount > scanner.MaxWorkers) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("worker_count must be between %d and %d", scanner.MinWorkers, scanner.MaxWorkers)})
 		return
 	}
 	if req.BackupWebhookURL != nil {

@@ -233,8 +233,29 @@ func clearUnresolved(path string) {
 // sampai ~48 detik per pesan, sampai ~190 detik per siklus) bisa melewati
 // interval 120 detik dan membuat siklus berikut di-skip sebagai overlap —
 // tepat saat ketepatan deteksi paling dibutuhkan.
+type alertKind int
+
+const (
+	alertSystem   alertKind = iota // kegagalan operasional (judul + pesan)
+	alertFailures                  // karantina gagal dalam satu siklus
+	alertBlocks                    // anomali yang tercatat dalam satu siklus
+)
+
+func (k alertKind) String() string {
+	switch k {
+	case alertSystem:
+		return "system"
+	case alertFailures:
+		return "failures"
+	case alertBlocks:
+		return "blocks"
+	default:
+		return "unknown"
+	}
+}
+
 type alertJob struct {
-	kind     string // "system" | "failures" | "blocks"
+	kind     alertKind
 	title    string
 	message  string
 	failures []notifier.QuarantineFailure
@@ -253,15 +274,15 @@ func startAlertWorker(tg *notifier.Telegram, jobs <-chan alertJob, stop <-chan s
 					continue
 				}
 				switch job.kind {
-				case "system":
+				case alertSystem:
 					if err := tg.SendSystemAlert(job.title, job.message); err != nil {
 						log.Printf("[Telegram] System alert failed: %v", err)
 					}
-				case "failures":
+				case alertFailures:
 					if err := tg.SendQuarantineFailures(job.failures); err != nil {
 						log.Printf("[Telegram] Quarantine-failure alert failed: %v", err)
 					}
-				case "blocks":
+				case alertBlocks:
 					if len(job.blocks) <= 3 {
 						for _, block := range job.blocks {
 							if err := tg.SendAlert(block); err != nil {
@@ -347,8 +368,8 @@ func runVerification(db *ledger.Ledger, alertJobs chan<- alertJob) models.LastVe
 	if !chain.Valid {
 		log.Printf("[Verify] CHAIN INVALID at %s: %s", chain.FailedBlock, chain.Message)
 		enqueueAlert(alertJobs, alertJob{
-			kind:  "system",
-			title: "RANTAI LEDGER RUSAK",
+			kind:  alertSystem,
+			title: notifier.TitleChainBroken,
 			message: fmt.Sprintf("Verifikasi rantai terjadwal GAGAL pada %s: %s. Block terakhir: %s, head hash: %s. Segera periksa ledger — jangan jalankan baseline/update sebelum penyebabnya jelas.",
 				chain.FailedBlock, chain.Message, chain.HeadBlockID, chain.HeadHash),
 		})
@@ -389,7 +410,7 @@ func notifyScanFailure(jobs chan<- alertJob, err error) {
 	lastScanErr = message
 	scanAlertMu.Unlock()
 
-	enqueueAlert(jobs, alertJob{kind: "system", title: "PEMINDAIAN GAGAL", message: message})
+	enqueueAlert(jobs, alertJob{kind: alertSystem, title: notifier.TitleScanFailed, message: message})
 }
 
 func clearScanFailure() {
@@ -836,10 +857,10 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	// 6) Telegram alerts — async lewat antrean (lihat startAlertWorker):
 	// pipeline scan tidak pernah menunggu jaringan.
 	if len(quarantineFailures) > 0 {
-		enqueueAlert(alertJobs, alertJob{kind: "failures", failures: quarantineFailures})
+		enqueueAlert(alertJobs, alertJob{kind: alertFailures, failures: quarantineFailures})
 	}
 	if len(blocks) > 0 {
-		enqueueAlert(alertJobs, alertJob{kind: "blocks", blocks: blocks, recorded: recorded})
+		enqueueAlert(alertJobs, alertJob{kind: alertBlocks, blocks: blocks, recorded: recorded})
 	}
 
 	// 7) Trigger backup jika temuan BARU di siklus ini dianggap kritis.

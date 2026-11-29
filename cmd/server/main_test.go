@@ -11,6 +11,7 @@ import (
 
 	"github.com/firzaaditiya/backend-fim/internal/ledger"
 	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/notifier"
 	"github.com/firzaaditiya/backend-fim/internal/quarantine"
 	bolt "go.etcd.io/bbolt"
 )
@@ -282,7 +283,7 @@ func TestRunVerificationRecordsAndAlertsOnFailure(t *testing.T) {
 		t.Fatalf("invalid chain must enqueue exactly 1 alert, got %d", len(jobs))
 	}
 	job := <-jobs
-	if job.kind != "system" || job.title != "RANTAI LEDGER RUSAK" {
+	if job.kind != alertSystem || job.title != notifier.TitleChainBroken {
 		t.Fatalf("alert job = %+v, want system/RANTAI LEDGER RUSAK", job)
 	}
 	if !strings.Contains(job.message, "BLK-000001") {

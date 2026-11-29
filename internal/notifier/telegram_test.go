@@ -277,7 +277,7 @@ func TestSendSystemAlert(t *testing.T) {
 
 	tg := NewTelegram("test-token", "12345")
 	tg.apiBase = srv.URL
-	if err := tg.SendSystemAlert("PEMINDAIAN GAGAL", "watch path tidak ditemukan"); err != nil {
+	if err := tg.SendSystemAlert(TitleScanFailed, "watch path tidak ditemukan"); err != nil {
 		t.Fatalf("SendSystemAlert: %v", err)
 	}
 

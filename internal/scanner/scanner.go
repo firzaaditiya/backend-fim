@@ -33,10 +33,15 @@ type Scanner struct {
 	scanCycleFn     func()
 }
 
+// Batas konfigurasi pemindaian. Satu sumber untuk validasi Settings API,
+// override environment, dan penjepitan interval di scanner.
 const (
+	MinIntervalSec = 30
+	MaxIntervalSec = 86400
+	MinWorkers     = 1
+	MaxWorkers     = 16
+
 	defaultWorkerCount = 4
-	minIntervalSec     = 30
-	maxIntervalSec     = 86400
 )
 
 func New(workerCount int, watchPaths []string) *Scanner {
@@ -347,11 +352,11 @@ func (s *Scanner) StartMonitoring(intervalSec int) {
 	// Interval di bawah minimum dijepit ke minimum (30 detik), bukan ke
 	// default 300 detik: diam-diam memakai 300 saat admin meminta 30
 	// adalah perilaku yang menyesatkan (diperbaiki di v1.4.0).
-	if intervalSec < minIntervalSec {
-		intervalSec = minIntervalSec
+	if intervalSec < MinIntervalSec {
+		intervalSec = MinIntervalSec
 	}
-	if intervalSec > maxIntervalSec {
-		intervalSec = maxIntervalSec
+	if intervalSec > MaxIntervalSec {
+		intervalSec = MaxIntervalSec
 	}
 
 	s.mu.Lock()
@@ -385,7 +390,7 @@ func (s *Scanner) StartMonitoring(intervalSec int) {
 					fn()
 				}
 			case next := <-s.intervalCh:
-				if next >= minIntervalSec && next <= maxIntervalSec {
+				if next >= MinIntervalSec && next <= MaxIntervalSec {
 					ticker.Reset(time.Duration(next) * time.Second)
 					log.Printf("[Scanner] Scan interval changed to %ds", next)
 				}
@@ -437,7 +442,7 @@ func (s *Scanner) UpdateConfig(workerCount int, watchPaths []string, intervalSec
 	running := s.isRunning
 	s.mu.Unlock()
 
-	if running && intervalSec >= minIntervalSec && intervalSec <= maxIntervalSec {
+	if running && intervalSec >= MinIntervalSec && intervalSec <= MaxIntervalSec {
 		select {
 		case s.intervalCh <- intervalSec:
 		default:

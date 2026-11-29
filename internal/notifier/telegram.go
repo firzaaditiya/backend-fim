@@ -23,6 +23,11 @@ const (
 	// sebagai perubahan massal (mis. update CMS/plugin).
 	BulkThreshold = 50
 
+	// TitleChainBroken dan TitleScanFailed adalah judul alert sistem.
+	// TitleChainBroken memakai format URGENT dan langkah pemulihan ledger.
+	TitleChainBroken = "RANTAI LEDGER RUSAK"
+	TitleScanFailed  = "PEMINDAIAN GAGAL"
+
 	defaultAPIBase = "https://api.telegram.org"
 	maxListedFiles = 5
 )
@@ -136,14 +141,14 @@ func (t *Telegram) SendSystemAlert(title, detail string) error {
 	}
 
 	var b strings.Builder
-	if title == "RANTAI LEDGER RUSAK" {
+	if title == TitleChainBroken {
 		b.WriteString("🚨 <b>URGENT · FIM · Rantai Ledger Rusak</b>\n\n")
 	} else {
 		fmt.Fprintf(&b, "⚠️ <b>FIM · %s</b>\n\n", esc(title))
 	}
 	fmt.Fprintf(&b, "<b>Waktu:</b> %s\n", esc(formatTimestamp(time.Now())))
 	fmt.Fprintf(&b, "<b>Masalah:</b> %s\n", esc(detail))
-	if title == "RANTAI LEDGER RUSAK" {
+	if title == TitleChainBroken {
 		b.WriteString("\n<b>Tindakan:</b>\n")
 		b.WriteString("1. Bandingkan head hash di pesan ini dengan head hash di dashboard. Bila berbeda, rantai di server sudah diubah.\n")
 		b.WriteString("2. Jangan jalankan baseline/update sebelum penyebabnya jelas.\n")
