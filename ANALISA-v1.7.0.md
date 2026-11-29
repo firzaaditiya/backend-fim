@@ -35,7 +35,7 @@ hanya temuan yang dirinci di instruksi yang bisa diverifikasi langsung.
 | I-3 | `deploy/fim-ipl.service` dianggap tidak memuat batas sumber daya | **Sebagian salah.** Batas sudah ada (`MemoryMax=256M`, `CPUWeight=10`, `Nice=10`, `IOSchedulingClass=idle`, baris 63–66) beserta hardening systemd. Satu-satunya drift: `FIM_COOKIE_SECURE=1` ditulis inline (baris 31), sedangkan produksi menaruhnya di `override.conf` | Rendah | Dikerjakan (D-01) |
 | I-4 | README frontend menulis TypeScript 6.0.3 dan react-router-dom 7.18.5, `package.json` menulis `~6.0.2` dan `^7.15.1` | **Benar, dengan catatan.** README mencatat versi yang terkunci di `package-lock.json` (6.0.3 dan 7.18.5 memang terpasang); `package.json` masih memuat batas bawah lama. Sumber kebenaran ganda | Rendah | Dikerjakan (F-01) |
 | — | Tabel API ringkasan memuat 26 path | **Salah.** Router memuat 27 path; `GET /api/v1/ledger/verify-baseline` (`router.go:189`) tidak tercantum | Rendah | Dikerjakan di README |
-| — | Module Go `github.com/skripsi/fim-ipl` tidak sesuai nama repo | Benar (`go.mod:1`) | Rendah | Dikerjakan (B-02) |
+| — | Path module Go lama tidak sesuai nama repo | Benar (`go.mod:1`); diganti `github.com/firzaaditiya/backend-fim` | Rendah | Dikerjakan (B-02) |
 | — | Remote git masih memakai nama lama | **Sudah benar.** `origin` kedua repo sudah `git@github.com:firzaaditiya/backend-fim.git` / `frontend-fim.git` | — | Tidak perlu |
 | — | Tidak ada `LICENSE` | Benar, kedua repo | Rendah | Dikerjakan (MIT) |
 
@@ -54,6 +54,12 @@ hanya temuan yang dirinci di instruksi yang bisa diverifikasi langsung.
   kerentanan pada server HTTP dan klien TLS.
 - Perbaikan: tambah `toolchain go1.26.11` di `go.mod` agar `GOTOOLCHAIN=auto`
   memakai toolchain yang sudah ditambal. Risiko: rendah.
+- Status: dikerjakan.
+
+**B-02 · Rendah · Path module Go tidak sesuai nama repository**
+- Lokasi: `go.mod:1` dan seluruh import internal.
+- Perbaikan: `github.com/firzaaditiya/backend-fim`; build dan tes lolos
+  tanpa perubahan kode lain.
 - Status: dikerjakan.
 
 **B-03 · Sedang · Shutdown tidak menunggu `server.Shutdown` selesai**
