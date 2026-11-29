@@ -144,11 +144,13 @@ func main() {
 	log.Printf("[FIM] REST API server starting on %s", snap.ServerPort)
 	log.Printf("[FIM] Login endpoint: %s", snap.LoginPath)
 
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- server.ListenAndServe() }()
-
+	// Sinyal didaftarkan sebelum listener berjalan agar SIGTERM yang datang
+	// sesaat setelah boot tetap melewati jalur shutdown yang rapi.
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.ListenAndServe() }()
 
 	exitCode := 0
 	select {
