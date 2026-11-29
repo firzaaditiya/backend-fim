@@ -30,7 +30,11 @@ import (
 // di ledger, digest baseline, exclude_globs, jangkar eksternal + verifikasi
 // terjadwal, secret dari environment, batas resource) dan pesan Telegram
 // HTML minimal (T-13).
-const AppVersion = "1.6.0"
+// 1.7.0 = nama produk FIM, module github.com/firzaaditiya/backend-fim,
+// toolchain Go yang ditambal, shutdown berurutan, penulisan config atomik,
+// rollback pengaturan saat gagal simpan, error API selalu JSON, dan
+// pembersihan kode mati.
+const AppVersion = "1.7.0"
 
 // SystemHandler menyajikan informasi runtime yang aman untuk ditampilkan di UI.
 // Tidak ada secret, path data, atau kredensial yang dikembalikan.
