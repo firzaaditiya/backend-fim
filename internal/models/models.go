@@ -138,6 +138,18 @@ type ScanResult struct {
 	Err     error
 }
 
+// RecordFromScan membentuk entri baseline dari hasil scan yang berhasil.
+func RecordFromScan(sr ScanResult, scannedAt time.Time) FileRecord {
+	return FileRecord{
+		Path:      sr.Path,
+		Hash:      sr.Hash,
+		Mode:      sr.Mode,
+		Size:      sr.Size,
+		ModTime:   sr.ModTime,
+		ScannedAt: scannedAt,
+	}
+}
+
 // AnomalyEvent adalah hasil diff antara scan dengan baseline.
 // Diteruskan ke ledger untuk dijadikan Block.
 type AnomalyEvent struct {

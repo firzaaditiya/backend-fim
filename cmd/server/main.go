@@ -684,15 +684,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 		if rec, exists := baseline[path]; exists && rec.Hash == sr.Hash && rec.Mode == sr.Mode && rec.Size == sr.Size {
 			continue
 		}
-		record := models.FileRecord{
-			Path:      sr.Path,
-			Hash:      sr.Hash,
-			Mode:      sr.Mode,
-			Size:      sr.Size,
-			ModTime:   sr.ModTime,
-			ScannedAt: time.Now(),
-		}
-		if err := db.UpdateBaselineEntry(record); err != nil {
+		if err := db.UpdateBaselineEntry(models.RecordFromScan(sr, time.Now())); err != nil {
 			log.Printf("[Scan] Failed to update baseline entry for excluded file %s: %v", path, err)
 		}
 	}
@@ -826,15 +818,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 				break
 			}
 			if sr, ok := scanMap[event.FilePath]; ok {
-				record := models.FileRecord{
-					Path:      sr.Path,
-					Hash:      sr.Hash,
-					Mode:      sr.Mode,
-					Size:      sr.Size,
-					ModTime:   sr.ModTime,
-					ScannedAt: time.Now(),
-				}
-				if err := db.UpdateBaselineEntry(record); err != nil {
+				if err := db.UpdateBaselineEntry(models.RecordFromScan(sr, time.Now())); err != nil {
 					log.Printf("[Scan] Failed to update baseline entry: %v", err)
 				}
 			}

@@ -58,20 +58,10 @@ func scanAndSaveBaseline(sc *scanner.Scanner, l *ledger.Ledger) (int, error) {
 		if sr.Err != nil {
 			continue
 		}
-		records = append(records, models.FileRecord{
-			Path: sr.Path,
-			Hash: sr.Hash,
-			// Mode WAJIB dicatat (T-06): sebelum perbaikan ini, rebuild
-			// menulis Mode 0 untuk semua berkas. Siklus berikutnya lalu
-			// mengadopsi mode diam-diam (ModeAdoptions), sehingga digest
-			// baseline berubah tepat setelah rebuild dan verify-baseline
-			// selalu melaporkan mismatch sampai rebuild berikutnya —
-			// verifikasi terjadwal tidak pernah bisa menunjukkan "cocok".
-			Mode:      sr.Mode,
-			Size:      sr.Size,
-			ModTime:   sr.ModTime,
-			ScannedAt: now,
-		})
+		// Mode wajib ikut dicatat: rebuild dengan Mode 0 membuat siklus
+		// berikutnya mengadopsi mode diam-diam, sehingga digest baseline
+		// berubah tepat setelah rebuild dan verifikasi selalu mismatch.
+		records = append(records, models.RecordFromScan(sr, now))
 	}
 
 	if len(records) == 0 {
