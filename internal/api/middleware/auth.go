@@ -18,11 +18,18 @@ const (
 	RoleAuditor    = "auditor"
 )
 
-// tokenIssuer adalah issuer JWT yang wajib ada di setiap token valid.
-// Nilainya sengaja tetap "fim-ipl": mengubahnya membatalkan seluruh sesi
-// aktif saat upgrade, jadi rename ditunda ke rilis yang memuat perubahan
-// protokol.
-const tokenIssuer = "fim-ipl"
+// tokenIssuer adalah issuer setiap token yang diterbitkan.
+const tokenIssuer = "fim"
+
+// legacyTokenIssuer adalah issuer token v1.6.0 dan sebelumnya. Token ini
+// tetap diterima sampai kedaluwarsa (maks. 24 jam) agar upgrade tidak
+// memaksa semua pengguna login ulang; token baru tidak pernah memakainya.
+// Hapus di v1.8.0.
+const legacyTokenIssuer = "fim-ipl"
+
+func validIssuer(iss string) bool {
+	return iss == tokenIssuer || iss == legacyTokenIssuer
+}
 
 // SessionCookieName adalah satu-satunya pembawa sesi. Sejak v1.1.0, JWT
 // TIDAK PERNAH dikirim lewat body JSON dan TIDAK PERNAH dibaca dari header
@@ -101,10 +108,10 @@ func ParseClaimsWithRevocation(r *http.Request, secret string, epoch int, isRevo
 			return []byte(secret), nil
 		},
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		jwt.WithIssuer(tokenIssuer),
+		jwt.WithExpirationRequired(),
 	)
 
-	if err != nil || !token.Valid {
+	if err != nil || !token.Valid || !validIssuer(claims.Issuer) {
 		return nil, false
 	}
 	// Fail-closed: token tanpa role yang valid tidak boleh dianggap admin.

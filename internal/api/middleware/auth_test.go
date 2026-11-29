@@ -178,3 +178,62 @@ func TestParseClaimsWithRevocationRejectsRevokedJTI(t *testing.T) {
 		t.Fatal("nil revocation checker must not reject anything")
 	}
 }
+
+func signTestClaims(t *testing.T, issuer string, exp time.Time) string {
+	t.Helper()
+	claims := Claims{
+		Username: "admin",
+		Role:     RoleSuperAdmin,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    issuer,
+			ExpiresAt: jwt.NewNumericDate(exp),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(testSecret))
+	if err != nil {
+		t.Fatalf("sign: %v", err)
+	}
+	return signed
+}
+
+func TestParseClaimsIssuer(t *testing.T) {
+	future := time.Now().Add(time.Hour)
+	cases := []struct {
+		issuer string
+		want   bool
+	}{
+		{tokenIssuer, true},
+		{legacyTokenIssuer, true}, // token v1.6.0 tetap berlaku sampai kedaluwarsa
+		{"", false},
+		{"someone-else", false},
+	}
+	for _, tc := range cases {
+		_, ok := ParseClaimsWithRevocation(requestWithToken(signTestClaims(t, tc.issuer, future)), testSecret, 0, nil)
+		if ok != tc.want {
+			t.Errorf("issuer %q: ok = %v, want %v", tc.issuer, ok, tc.want)
+		}
+	}
+}
+
+func TestGenerateTokenUsesCurrentIssuer(t *testing.T) {
+	token, _, err := GenerateToken("admin", RoleSuperAdmin, testSecret, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil)
+	if !ok || claims.Issuer != tokenIssuer {
+		t.Fatalf("issuer = %v (ok=%v), want %q", claims, ok, tokenIssuer)
+	}
+}
+
+func TestParseClaimsRequiresExpiry(t *testing.T) {
+	claims := Claims{Role: RoleSuperAdmin, RegisteredClaims: jwt.RegisteredClaims{Issuer: tokenIssuer}}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(testSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(signed), testSecret, 0, nil); ok {
+		t.Fatal("token without exp must be rejected")
+	}
+}
