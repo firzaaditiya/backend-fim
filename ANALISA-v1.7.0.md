@@ -14,7 +14,7 @@ dokumentasi).
 | --- | --- | --- |
 | `go build ./...` | Windows, Go 1.26.4 | lolos |
 | `go vet ./...` | Windows, dan `GOOS=linux` | lolos |
-| `go test ./...` | Windows | **3 gagal**: `TestScanAndSaveBaselineRecordsModes`, `TestChmodNoFollowRegularFile`, `TestScanRecordsFileMode` — tes mengasumsikan izin POSIX, Windows hanya punya atribut ReadOnly (lihat B-15) |
+| `go test ./...` | Windows | **5 gagal**: `TestDetectQuarantineBreaches`, `TestIsPathWithinRoots`, `TestScanAndSaveBaselineRecordsModes`, `TestChmodNoFollowRegularFile`, `TestScanRecordsFileMode` — tes mengasumsikan izin POSIX atau hak membuat symlink (lihat B-15) |
 | `go test ./...` | Linux (WSL Ubuntu, Go 1.26.4) | lolos, 13 paket |
 | `go test -race ./...` | Linux (WSL Ubuntu) | lolos, 13 paket, tanpa data race. Di Windows tidak bisa dijalankan (tidak ada gcc, `CGO_ENABLED=0`) |
 | `govulncheck ./...` | Linux | **17 kerentanan stdlib yang terjangkau** (lihat B-01) |
@@ -138,10 +138,11 @@ constant-time dan username tak dikenal tetap menjalankan bcrypt dummy.
   ada I/O; hasil akhirnya diurutkan ulang.
 - Dampak: overhead channel + kontensi mutex lebih mahal daripada loop
   sekuensial; kode lebih panjang dan butuh `recover` per entri.
-- Perbaikan: loop sekuensial, logika keputusan dipindah ke satu fungsi
-  `classify`. Output identik (diurutkan seperti sebelumnya). Parameter
-  `workers` dipertahankan demi kompatibilitas pemanggil lalu dihapus
-  bersama pemanggilnya. Risiko: rendah, tercakup `worker_test.go`.
+- Perbaikan: satu loop sekuensial. Output identik (diurutkan seperti
+  sebelumnya). Parameter `workers` dan `Scanner.WorkerCount` yang tidak
+  terpakai lagi dihapus. Risiko: rendah, tercakup `worker_test.go`.
+- Hasil `BenchmarkCompareWithBaseline` (5.000 berkas, 1% berubah):
+  1,74 ms/op, 55 alokasi → 0,66 ms/op, 33 alokasi.
 - Status: dikerjakan.
 
 **B-09 · Rendah · Logika "status karantina terakhir per path" diduplikasi tiga kali**
@@ -190,17 +191,20 @@ constant-time dan username tak dikenal tetap menjalankan bcrypt dummy.
 - Lokasi: `router.go:157-162`, `auth.go:42-50`, `settings.go:60-65`,
   `helpers.go:590-595` — closure `func(jti) bool { if l == nil ... }`
   yang sama.
-- Perbaikan: satu helper `middleware.RevocationFunc(l)` / `parseSession`.
-  Risiko: rendah.
+- Perbaikan: `Ledger.IsTokenRevoked` aman untuk receiver nil sehingga
+  pemanggil cukup memberi method value; handler memakai satu helper
+  `parseSession`. Risiko: rendah.
 - Status: dikerjakan.
 
 **B-15 · Rendah · Tes izin POSIX gagal di Windows**
-- Lokasi: `internal/scanner/scanner_test.go:143`,
-  `internal/fsx/fsx_test.go:23`, `internal/api/handlers/helpers_test.go:185`.
+- Lokasi: `cmd/server/main_test.go:153,187,199`,
+  `internal/scanner/scanner_test.go:143`, `internal/fsx/fsx_test.go:23`,
+  `internal/api/handlers/helpers_test.go:76,185`.
 - Dampak: `go test ./...` merah di mesin pengembang Windows walau kode
   benar; menutupi kegagalan sungguhan.
-- Perbaikan: `t.Skip` di luar Linux/Unix dengan alasan eksplisit, karena
-  perilaku yang diuji memang khusus Linux. Risiko: tidak ada.
+- Perbaikan: `t.Skip` di Windows untuk uji izin POSIX, dan `t.Skipf` bila
+  symlink tidak bisa dibuat — pola yang sudah dipakai tes lain. Cakupan di
+  Linux tidak berubah. Risiko: tidak ada.
 - Status: dikerjakan.
 
 **B-16 · Rendah · Error disimpan diam-diam**
@@ -269,6 +273,11 @@ constant-time dan username tak dikenal tetap menjalankan bcrypt dummy.
   ada perubahan tata letak/warna/komponen).
 - Status: dikerjakan.
 
+**F-06 · Rendah · Export tidak terpakai**
+- Lokasi: `src/lib/format.ts:132` (`ACTION_LABELS`) — tidak diimpor di
+  mana pun dan tidak memuat aksi baru; label aksi berasal dari i18n.
+- Status: dihapus.
+
 **F-05 · Rendah · Dasbor dirender ulang setiap detik**
 - Lokasi: `src/pages/DashboardPage.tsx:238-241` — `setNow(Date.now())`
   tiap 1 detik di komponen halaman ±1.000 baris (termasuk grafik recharts).
@@ -282,7 +291,20 @@ tidak ada token di `localStorage` (hanya preferensi bahasa); semua
 `setInterval`/`addEventListener` dibersihkan di cleanup `useEffect`;
 halaman di-lazy-load; axios timeout 30 detik.
 
-## 4. Butuh keputusan
+## 4. Hasil v1.7.0
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | lolos (Windows dan Linux) |
+| `go test ./...` | lolos, 13 paket (Windows dan Linux) |
+| `go test -race ./...` | lolos, 13 paket (Linux) |
+| `govulncheck ./...` | 0 kerentanan (simbol, paket, dan modul) |
+| `staticcheck ./...` | 0 temuan |
+| `deadcode ./cmd/...` | 0 fungsi tak terjangkau |
+| Uji start/stop binary | `SIGTERM` → shutdown berurutan, exit 0 |
+| `npm run build`, `npm run lint` | lolos |
+
+## 5. Butuh keputusan
 
 1. **B-07** — kapan rename issuer JWT dan header webhook `X-FIM-IPL-*`
    (perubahan protokol).
