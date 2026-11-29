@@ -1,7 +1,15 @@
 # FIM Backend
 
-**Versi 1.7.0** — sumber versi tunggal: `AppVersion` di
-`internal/api/handlers/system.go`, tampil di dasbor dan `GET /api/v1/healthz`.
+[English](README.en.md)
+
+**Versi 1.7.1** — sumber versi tunggal: `AppVersion` di
+`internal/api/handlers/system.go`; hanya terlihat oleh pengguna yang login
+(halaman Sistem, `GET /api/v1/system/info`).
+
+| Dokumen | Isi |
+| --- | --- |
+| [docs/DEMO.md](docs/DEMO.md) | Demo langsung di Windows 11, satu perintah, langkah demi langkah |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Pemasangan produksi di VPS Ubuntu + WordPress + Nginx |
 
 FIM (File Integrity Monitoring) adalah daemon dan REST API untuk menjaga
 integritas berkas satu server web WordPress. Daemon memindai direktori web
@@ -81,23 +89,35 @@ Keputusan desain yang tetap:
 
 ## Menjalankan lokal
 
-Cara tercepat — satu perintah, semua data di `.run/` (di-ignore Git):
+**Backend + dasbor sekaligus (Windows)** — repository frontend harus berada
+di sebelah repository ini (`..\frontend-fim`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1          # backend native Windows
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 -Linux   # backend di WSL (chmod 000 asli)
+powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 stop     # juga: status, reset
+```
+
+Skenario perubahan berkas untuk demo: `scripts\demo-attack.ps1`
+(`help` untuk daftar), dan bukti ledger yang diubah terdeteksi:
+`scripts\demo-tamper.ps1`. Panduan lengkap: [docs/DEMO.md](docs/DEMO.md).
+
+**Backend saja** — satu perintah, semua data di `.run/` (di-ignore Git):
 
 ```bash
-scripts/dev.sh                     # Linux/macOS
+scripts/dev.sh                     # Linux/macOS/WSL (FIM_DEV_ROOT, FIM_DEV_PORT)
 ```
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1   # Windows
 ```
 
-Skrip membuat situs contoh di `.run/www` (watch path), `config.json`
-dev (`cookie_secure: false`, interval 30 detik), lalu menjalankan
-`go run ./cmd/server` di `127.0.0.1:8080`. Ubah berkas di `.run/www`
-untuk memicu deteksi. Hapus `.run/` untuk mulai dari awal.
-
-Lalu jalankan dasbor dari repository frontend (`npm ci && npm run dev`)
-dan buka `http://localhost:3000`.
+Skrip menyalin situs contoh `scripts/demo-site` ke `.run/www` (watch
+path), membuat `config.json` dev (`cookie_secure: false`, interval 30
+detik), mem-build `.run/bin/fim`, lalu menjalankannya di `127.0.0.1:8080`.
+Ubah berkas di `.run/www` untuk memicu deteksi. Hapus `.run/` untuk mulai
+dari awal. Dasbor: `npm ci && npm run dev` di repository frontend, lalu
+buka `http://localhost:3000`.
 
 Menjalankan manual tanpa skrip:
 
@@ -199,7 +219,7 @@ request dan tidak ada di `allowed_origins` ditolak 403.
 
 | Method | Path | Akses | Keterangan |
 | --- | --- | --- | --- |
-| GET | `/healthz` | Publik | Status, versi, uptime |
+| GET | `/healthz` | Publik | Status dan uptime (tanpa versi) |
 | POST | `/secure-gate` | Publik | Login; menulis cookie `fim_session` |
 | POST | `/setup` | Publik, sekali | Buat Super Admin pertama |
 | POST | `/setup/auditor` | Super Admin | Buat/rotasi Auditor |
@@ -281,6 +301,8 @@ Penerima sebaiknya menolak timestamp lebih tua dari 5 menit.
 
 ## Deployment (systemd)
 
+Panduan langkah demi langkah untuk VPS Ubuntu: [docs/DEPLOY.md](docs/DEPLOY.md).
+
 Berkas di `deploy/`:
 
 - `fim.service` — unit utama: user `fim`, `ProtectSystem=strict`,
@@ -290,6 +312,7 @@ Berkas di `deploy/`:
 - `fim.env.example` — contoh `/etc/fim/fim.env`.
 - `install.sh` — instalasi/upgrade otomatis.
 - `migrate-from-fim-ipl.sh` — migrasi host v1.6.0.
+- `nginx/fim.conf` — site Nginx: dasbor statis + `/api/` ke backend.
 
 ### Instalasi baru
 
@@ -339,23 +362,18 @@ pindahkan password admin ke `fim.env`; lihat bagian Environment.
 
 ### Reverse proxy
 
-Dasbor dan API disajikan dari satu origin. Contoh Nginx:
+Dasbor dan API disajikan dari satu origin: Nginx menyajikan `dist/` dasbor
+sebagai berkas statis dan meneruskan `/api/` ke backend. Konfigurasi siap
+pakai: [`deploy/nginx/fim.conf`](deploy/nginx/fim.conf). Yang wajib di
+`/api/`:
 
 ```nginx
-location / {
-    proxy_pass http://127.0.0.1:3001;          # dasbor (static)
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;   # timpa, jangan append
-}
-location /api/ {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_buffering off;                       # wajib untuk SSE
-    proxy_read_timeout 3600s;
-}
+proxy_set_header Host $host;                    # dibandingkan dengan Origin
+proxy_set_header X-Forwarded-For $remote_addr;  # timpa, jangan append
+proxy_buffering off;                            # wajib untuk SSE
 ```
+
+HTTPS wajib di produksi karena cookie sesi bertanda `Secure`.
 
 Di belakang Cloudflare Tunnel, jangan menimpa `CF-Connecting-IP`; backend
 memakainya sebagai IP klien bila `FIM_TRUST_PROXY=1`.
@@ -381,8 +399,9 @@ Uji izin POSIX dan symlink dilewati (`t.Skip`) di Windows karena
 perilakunya khusus Linux; jalankan suite lengkap di Linux sebelum rilis.
 
 `scripts/attack_sim.sh` (Linux) dan `scripts/attack_sim.ps1` (Windows)
-membuat berkas penanda PHP yang aman di watch path untuk menguji
-deteksi dan karantina end-to-end.
+membuat banyak berkas penanda PHP yang aman di watch path untuk menguji
+deteksi dan karantina dalam jumlah besar. Untuk satu skenario per jenis
+event, pakai `scripts/demo-attack.sh` / `scripts\demo-attack.ps1`.
 
 ## Batasan
 
@@ -395,7 +414,21 @@ deteksi dan karantina end-to-end.
   `skipped_oversize`); berkas kode dipindai berapa pun ukurannya.
 - Alert Telegram memakai retry tetapi tidak punya outbox persisten; alert
   yang sedang dikirim saat daemon berhenti bisa hilang.
-- Di Windows, karantina hanya menyetel atribut ReadOnly.
+- Di Windows, karantina hanya menyetel atribut ReadOnly (berkas masih
+  bisa dibaca). Untuk demo yang setara server, jalankan backend di WSL
+  (`scripts\demo.ps1 -Linux`).
+
+## Perubahan v1.7.1
+
+- `GET /api/v1/healthz` tidak lagi memuat field `version`; versi hanya
+  tersedia bagi pengguna yang login lewat `GET /api/v1/system/info`.
+- Di Windows, berkas yang dikarantina (ReadOnly) tidak lagi dilaporkan
+  ulang sebagai `MODE_CHANGED` pada siklus berikutnya. Sebelumnya laporan
+  ulang itu menimpa catatan izin asli, sehingga pelepasan karantina
+  membiarkan berkas tetap ReadOnly.
+- Skrip demo satu perintah (`scripts/demo.ps1`, `demo-attack`,
+  `demo-tamper`), situs contoh `scripts/demo-site`, dan `.gitattributes`
+  (LF) agar skrip shell dari checkout Windows berjalan di WSL/Linux.
 
 ## Kompatibilitas dengan v1.6.0
 
