@@ -281,13 +281,6 @@ type QuarantineFailure struct {
 	Reason   string
 }
 
-// SendQuarantineFailure mengirim peringatan prioritas tinggi ketika file
-// mencurigakan gagal dinonaktifkan. Pesan ini tidak pernah ditahan cooldown
-// karena file berbahaya masih dapat diakses.
-func (t *Telegram) SendQuarantineFailure(filePath, reason string) error {
-	return t.SendQuarantineFailures([]QuarantineFailure{{FilePath: filePath, Reason: reason}})
-}
-
 // SendQuarantineFailures mengirim satu pesan untuk semua kegagalan karantina
 // dalam satu siklus. Penggabungan mencegah puluhan pesan terpisah saat terjadi
 // perubahan massal, tanpa menyembunyikan kegagalan apa pun.

@@ -666,21 +666,6 @@ func (l *Ledger) SearchBlocks(query, action string, offset, limit int) ([]models
 	return blocks, total, err
 }
 
-// GetBlockCount mengembalikan jumlah seluruh block, termasuk catatan
-// pelepasan karantina.
-func (l *Ledger) GetBlockCount() (int, error) {
-	var count int
-	err := l.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucketBlocks)
-		if b == nil {
-			return nil
-		}
-		count = countKeys(b)
-		return nil
-	})
-	return count, err
-}
-
 // QuarantinedFile adalah satu berkas yang status TERAKHIR-nya masih
 // dikarantina, beserta izin aslinya bila tercatat (nil bila berkas
 // dikarantina sebelum pencatatan izin ada, sejak v1.1.0).
@@ -743,39 +728,6 @@ func (l *Ledger) GetCurrentlyQuarantinedPaths() (map[string]bool, error) {
 	})
 
 	return out, err
-}
-
-// GetQuarantinedFileCount menghitung file yang status TERAKHIR-nya masih
-// dikarantina. Berbeda dari GetAffectedFileCount lama, hitungan ini tidak
-// terus bertambah setelah baseline diperbarui otomatis.
-func (l *Ledger) GetQuarantinedFileCount() (int, error) {
-	seen := make(map[string]struct{})
-	count := 0
-
-	err := l.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucketBlocks)
-		if b == nil {
-			return nil
-		}
-
-		cursor := b.Cursor()
-		for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
-			var block models.Block
-			if err := json.Unmarshal(v, &block); err != nil {
-				continue
-			}
-			if _, ok := seen[block.FilePath]; ok {
-				continue
-			}
-			seen[block.FilePath] = struct{}{}
-			if block.Quarantined && block.Action != models.ActionDeleted {
-				count++
-			}
-		}
-		return nil
-	})
-
-	return count, err
 }
 
 // DashboardCounts adalah ringkasan satu-pass untuk halaman dashboard.

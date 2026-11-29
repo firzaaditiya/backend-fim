@@ -54,9 +54,9 @@ func TestQuarantineReleaseIsAudited(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	blocks, err := l.GetBlockCount()
+	blocks, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if blocks != 2 {
 		t.Fatalf("expected an audit block for the release, got %d blocks", blocks)
@@ -152,9 +152,9 @@ func TestUpdateBaselineSucceedsWithoutQuarantine(t *testing.T) {
 		t.Fatalf("expected baseline with 1 file, got %d", count)
 	}
 	// Rebuild tercatat sebagai satu blok BASELINE_UPDATE dengan alasannya.
-	blocks, err := l.GetBlockCount()
+	blocks, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if blocks != 1 {
 		t.Fatalf("expected 1 audit block for the rebuild, got %d", blocks)

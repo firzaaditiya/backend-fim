@@ -259,9 +259,9 @@ func TestReleaseRequiresReason(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 without reason, got %d: %s", rec.Code, rec.Body.String())
 	}
-	count, err := l.GetBlockCount()
+	count, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if count != 1 {
 		t.Fatalf("rejected release must not add a block, got %d blocks", count)
@@ -293,9 +293,9 @@ func TestUpdateBaselineRequiresReason(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 without reason, got %d: %s", rec.Code, rec.Body.String())
 	}
-	count, err := l.GetBlockCount()
+	count, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if count != 0 {
 		t.Fatalf("rejected rebuild must not add a block, got %d blocks", count)
@@ -404,4 +404,10 @@ func TestUpdateSettingsRejectsEnvSourcedTelegram(t *testing.T) {
 	if settings["telegram_token_from_env"] != true || settings["telegram_chat_id_from_env"] != true {
 		t.Fatalf("GetSettings must mark Telegram fields as env-sourced: %v", settings)
 	}
+}
+
+// blockCount mengembalikan jumlah seluruh blok ledger.
+func blockCount(l *ledger.Ledger) (int, error) {
+	counts, err := l.GetDashboardCounts()
+	return counts.TotalBlocks, err
 }

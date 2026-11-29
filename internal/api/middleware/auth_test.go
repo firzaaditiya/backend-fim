@@ -27,7 +27,7 @@ func TestParseClaimsRejectsBearerHeader(t *testing.T) {
 	}
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/stats", nil)
 	r.Header.Set("Authorization", "Bearer "+token)
-	if _, ok := ParseClaims(r, testSecret, 0); ok {
+	if _, ok := ParseClaimsWithRevocation(r, testSecret, 0, nil); ok {
 		t.Fatal("expected Bearer header to be rejected (cookie-only auth)")
 	}
 }
@@ -44,7 +44,7 @@ func TestParseClaimsAcceptsValidRoles(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GenerateToken(%s): %v", role, err)
 		}
-		claims, ok := ParseClaims(requestWithToken(token), testSecret, 0)
+		claims, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil)
 		if !ok {
 			t.Fatalf("expected valid claims for role %s", role)
 		}
@@ -59,7 +59,7 @@ func TestParseClaimsRejectsWrongSecret(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	if _, ok := ParseClaims(requestWithToken(token), "other-secret", 0); ok {
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(token), "other-secret", 0, nil); ok {
 		t.Fatal("expected claims to be rejected with wrong secret")
 	}
 }
@@ -79,7 +79,7 @@ func TestParseClaimsRejectsNonHS256(t *testing.T) {
 		t.Fatalf("sign HS384 token: %v", err)
 	}
 
-	if _, ok := ParseClaims(requestWithToken(signed), testSecret, 0); ok {
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(signed), testSecret, 0, nil); ok {
 		t.Fatal("expected HS384 token to be rejected (only HS256 allowed)")
 	}
 }
@@ -89,7 +89,7 @@ func TestParseClaimsRejectsExpiredToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	if _, ok := ParseClaims(requestWithToken(token), testSecret, 0); ok {
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil); ok {
 		t.Fatal("expected expired token to be rejected")
 	}
 }
@@ -101,10 +101,10 @@ func TestParseClaimsRejectsStaleSessionEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	if _, ok := ParseClaims(requestWithToken(token), testSecret, 1); ok {
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 1, nil); ok {
 		t.Fatal("expected token from epoch 0 to be rejected at epoch 1")
 	}
-	if _, ok := ParseClaims(requestWithToken(token), testSecret, 0); !ok {
+	if _, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil); !ok {
 		t.Fatal("expected token from epoch 0 to be accepted at epoch 0")
 	}
 }
@@ -114,7 +114,7 @@ func TestParseClaimsAcceptsCurrentSessionEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	claims, ok := ParseClaims(requestWithToken(token), testSecret, 3)
+	claims, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 3, nil)
 	if !ok {
 		t.Fatal("expected token with current epoch to be accepted")
 	}
@@ -128,7 +128,7 @@ func TestGenerateTokenIncludesJTI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	claims, ok := ParseClaims(requestWithToken(token), testSecret, 0)
+	claims, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil)
 	if !ok {
 		t.Fatal("expected valid claims")
 	}
@@ -140,7 +140,7 @@ func TestGenerateTokenIncludesJTI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	claims2, ok := ParseClaims(requestWithToken(token2), testSecret, 0)
+	claims2, ok := ParseClaimsWithRevocation(requestWithToken(token2), testSecret, 0, nil)
 	if !ok {
 		t.Fatal("expected valid claims for second token")
 	}
@@ -154,7 +154,7 @@ func TestParseClaimsWithRevocationRejectsRevokedJTI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	claims, ok := ParseClaims(requestWithToken(token), testSecret, 0)
+	claims, ok := ParseClaimsWithRevocation(requestWithToken(token), testSecret, 0, nil)
 	if !ok {
 		t.Fatal("expected valid claims")
 	}

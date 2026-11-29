@@ -97,22 +97,7 @@ func (rl *RateLimiter) allow(ip string) bool {
 	return true
 }
 
-// Handler mengembalikan middleware http.Handler yang menerapkan rate limit.
-func (rl *RateLimiter) Handler(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := clientIP(r)
-		if !rl.allow(ip) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Retry-After", "60")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"rate limit exceeded"}`))
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// Allow adalah versi standalone (dipakai router yang tidak berbasis http.Handler chain).
+// Allow memutuskan apakah request boleh lewat berdasarkan IP klien.
 func (rl *RateLimiter) Allow(r *http.Request) bool {
 	return rl.allow(clientIP(r))
 }

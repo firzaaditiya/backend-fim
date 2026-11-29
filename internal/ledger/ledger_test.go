@@ -127,9 +127,9 @@ func TestQuarantineStateHelpers(t *testing.T) {
 		t.Fatalf("append b1: %v", err)
 	}
 
-	count, err := l.GetQuarantinedFileCount()
+	count, err := quarantinedCount(l)
 	if err != nil {
-		t.Fatalf("GetQuarantinedFileCount: %v", err)
+		t.Fatalf("quarantinedCount: %v", err)
 	}
 	if count != 1 {
 		t.Fatalf("expected 1 quarantined file, got %d", count)
@@ -139,7 +139,7 @@ func TestQuarantineStateHelpers(t *testing.T) {
 	if _, err := l.AppendBlock(event("/var/www/a.php", models.ActionModified, "h1", "h3", false)); err != nil {
 		t.Fatalf("append a2: %v", err)
 	}
-	count, _ = l.GetQuarantinedFileCount()
+	count, _ = quarantinedCount(l)
 	if count != 0 {
 		t.Fatalf("expected 0 quarantined files after release, got %d", count)
 	}
@@ -270,9 +270,9 @@ func TestAnomalyCountExcludesReleaseRecords(t *testing.T) {
 		t.Fatalf("append released: %v", err)
 	}
 
-	blocks, err := l.GetBlockCount()
+	blocks, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if blocks != 3 {
 		t.Fatalf("expected 3 ledger blocks, got %d", blocks)
@@ -290,7 +290,7 @@ func TestAnomalyCountExcludesReleaseRecords(t *testing.T) {
 	if q, _ := l.IsCurrentlyQuarantined("/var/www/a.php"); q {
 		t.Fatal("expected a.php to be marked released")
 	}
-	count, _ := l.GetQuarantinedFileCount()
+	count, _ := quarantinedCount(l)
 	if count != 1 {
 		t.Fatalf("expected only b.php still quarantined, got %d", count)
 	}
@@ -1004,4 +1004,17 @@ func TestRecordVerificationRoundTrip(t *testing.T) {
 	if got == nil || got.HeadBlockID != "BLK-000005" || !got.ChainValid || !got.BaselineMatch {
 		t.Fatalf("GetLastVerification = %+v", got)
 	}
+}
+
+// blockCount mengembalikan jumlah seluruh blok ledger.
+func blockCount(l *Ledger) (int, error) {
+	counts, err := l.GetDashboardCounts()
+	return counts.TotalBlocks, err
+}
+
+// quarantinedCount mengembalikan jumlah berkas yang status terakhirnya
+// masih dikarantina.
+func quarantinedCount(l *Ledger) (int, error) {
+	counts, err := l.GetDashboardCounts()
+	return counts.QuarantinedFiles, err
 }

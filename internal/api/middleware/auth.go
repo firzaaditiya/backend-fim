@@ -74,12 +74,8 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-func ParseClaims(r *http.Request, secret string, epoch int) (*Claims, bool) {
-	return ParseClaimsWithRevocation(r, secret, epoch, nil)
-}
-
-// ParseClaimsWithRevocation sama seperti ParseClaims, ditambah pemeriksaan
-// denylist logout: bila isRevoked != nil dan jti token ada di denylist,
+// ParseClaimsWithRevocation memvalidasi cookie sesi (tanda tangan HS256,
+// issuer, role, epoch sesi) dan memeriksa denylist logout: bila isRevoked != nil dan jti token ada di denylist,
 // token ditolak. Token lama tanpa jti (sebelum v1.5.0) tidak bisa dicabut
 // satu-per-satu dan tetap diterima sampai kedaluwarsa atau epoch naik.
 func ParseClaimsWithRevocation(r *http.Request, secret string, epoch int, isRevoked func(string) bool) (*Claims, bool) {

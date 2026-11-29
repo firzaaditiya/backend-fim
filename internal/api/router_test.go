@@ -122,9 +122,9 @@ func TestAuditorMutationEmitsNoBlock(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for auditor mutation, got %d: %s", rec.Code, rec.Body.String())
 	}
-	count, err := l.GetBlockCount()
+	count, err := blockCount(l)
 	if err != nil {
-		t.Fatalf("GetBlockCount: %v", err)
+		t.Fatalf("blockCount: %v", err)
 	}
 	if count != 0 {
 		t.Fatalf("rejected auditor mutation must not add a block, got %d blocks", count)
@@ -162,4 +162,10 @@ func TestAdminMutationIsAuditedEndToEnd(t *testing.T) {
 	if res := l.VerifyChain(); !res.Valid {
 		t.Fatalf("chain invalid: %s", res.Message)
 	}
+}
+
+// blockCount mengembalikan jumlah seluruh blok ledger.
+func blockCount(l *ledger.Ledger) (int, error) {
+	counts, err := l.GetDashboardCounts()
+	return counts.TotalBlocks, err
 }
