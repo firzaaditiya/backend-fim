@@ -10,7 +10,8 @@ import (
 	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
-// AppVersion adalah versi aplikasi yang ditampilkan di UI dan /healthz.
+// AppVersion adalah versi aplikasi; hanya dikirim ke pengguna yang login
+// (GET /api/v1/system/info), tidak lewat /healthz publik.
 // 1.1.0 = autentikasi pindah ke cookie HttpOnly (breaking change dari
 // localStorage + header Authorization), monitoring dipertahankan antar
 // restart, dan release karantina mengembalikan permission asli.
@@ -35,7 +36,9 @@ import (
 // penulisan config atomik, rollback pengaturan saat gagal simpan, error
 // API JSON dengan kode stabil, skrip install/migrasi/dev, dan pembersihan
 // kode mati.
-const AppVersion = "1.7.0"
+// 1.7.1 = /healthz tidak lagi menyebut versi, skrip demo lokal satu
+// perintah (Windows native atau backend di WSL), dan panduan deploy.
+const AppVersion = "1.7.1"
 
 // SystemHandler menyajikan informasi runtime yang aman untuk ditampilkan di UI.
 // Tidak ada secret, path data, atau kredensial yang dikembalikan.
@@ -92,8 +95,7 @@ func (h *SystemHandler) Health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"status":  "ok",
-		"version": AppVersion,
-		"uptime":  int(time.Since(h.startedAt).Seconds()),
+		"status": "ok",
+		"uptime": int(time.Since(h.startedAt).Seconds()),
 	})
 }
