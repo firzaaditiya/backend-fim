@@ -437,8 +437,17 @@ func baselineUpdateAllowed(action string, qres quarantine.Result) bool {
 	}
 }
 
-// filterActiveQuarantine membuang hasil hash yang gagal hanya karena file
-// memang sedang dikarantina (chmod 000 / ReadOnly), bukan karena serangan baru.
+// quarantineLeavesReadable: di Windows karantina hanya menyetel atribut
+// ReadOnly, sehingga berkas terkarantina tetap terbaca dan hashing tidak
+// gagal. Variabel (bukan konstanta) agar uji dapat memeriksa kedua perilaku.
+var quarantineLeavesReadable = runtime.GOOS == "windows"
+
+// filterActiveQuarantine membuang hasil hash berkas yang sedang dikarantina
+// (chmod 000 / ReadOnly) dan belum berubah sejak itu, bukan karena serangan
+// baru. Di Linux hasil itu berupa galat baca; di Windows berkas tetap
+// terbaca, dan tanpa penyaringan ini izin ReadOnly hasil karantina sendiri
+// terbaca sebagai MODE_CHANGED pada siklus berikutnya (dan menimpa catatan
+// izin asli yang dipakai saat pelepasan).
 // Baseline untuk path tersebut juga tidak dibandingkan agar tidak muncul
 // DELETED palsu. File yang hilang, berubah ukuran/mtime, atau izinnya sudah
 // dikembalikan tetap dibandingkan normal.
@@ -449,7 +458,7 @@ func filterActiveQuarantine(results []models.ScanResult, baseline map[string]mod
 
 	filtered := make([]models.ScanResult, 0, len(results))
 	for _, r := range results {
-		if r.Err == nil || !quarantined[r.Path] {
+		if !quarantined[r.Path] || (r.Err == nil && !quarantineLeavesReadable) {
 			filtered = append(filtered, r)
 			continue
 		}

@@ -112,6 +112,46 @@ func TestFilterActiveQuarantineKeepsChangedFile(t *testing.T) {
 	}
 }
 
+// Di Windows berkas terkarantina (ReadOnly) tetap terbaca: hasil tanpa galat
+// untuk berkas yang belum berubah harus disaring, bukan dibandingkan lalu
+// dilaporkan sebagai MODE_CHANGED.
+func TestFilterActiveQuarantineReadableQuarantine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "quarantined.php")
+	if err := os.WriteFile(path, []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+
+	for _, readable := range []bool{true, false} {
+		baseline := map[string]models.FileRecord{
+			path: {Path: path, Hash: "h", Size: info.Size(), ModTime: info.ModTime()},
+		}
+		old := quarantineLeavesReadable
+		quarantineLeavesReadable = readable
+		results := filterActiveQuarantine(
+			[]models.ScanResult{{Path: path, Hash: "h"}},
+			baseline,
+			map[string]bool{path: true},
+		)
+		quarantineLeavesReadable = old
+
+		want := 0
+		if !readable {
+			want = 1
+		}
+		if len(results) != want {
+			t.Fatalf("readable=%v: got %d results, want %d", readable, len(results), want)
+		}
+	}
+}
+
 func TestDetectQuarantineBreaches(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX permission bits are not available on Windows")
