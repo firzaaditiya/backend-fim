@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -170,7 +171,11 @@ func Load(path string) (*Config, error) {
 			changed = true
 		}
 		if changed {
-			_ = Save(path, instance)
+			if saveErr := Save(path, instance); saveErr != nil {
+				// Migrasi tetap berlaku di memori; boot berikutnya mencoba
+				// lagi. Dicatat agar kegagalan (mis. disk penuh) terlihat.
+				log.Printf("[Config] Failed to persist migrated config: %v", saveErr)
+			}
 		}
 
 		applyEnvOverrides(instance)
@@ -357,6 +362,11 @@ func Save(path string, cfg *Config) error {
 	return writeConfig(path, cfg)
 }
 
+// writeConfig menulis config secara atomik: isi ditulis ke file sementara
+// di direktori yang sama, di-fsync, lalu di-rename menimpa file lama.
+// Crash atau disk penuh di tengah penulisan tidak pernah meninggalkan
+// config.json yang terpotong (yang membuat daemon gagal boot dan hash
+// password admin hilang).
 func writeConfig(path string, value interface{}) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
@@ -364,11 +374,44 @@ func writeConfig(path string, value interface{}) error {
 	}
 
 	dir := filepath.Dir(path)
-	if dir != "" {
-		os.MkdirAll(dir, 0750)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("create config directory: %w", err)
 	}
 
-	return os.WriteFile(path, data, 0600)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return fmt.Errorf("create temp config: %w", err)
+	}
+	tmpName := tmp.Name()
+	committed := false
+	defer func() {
+		if !committed {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	// CreateTemp sudah membuat file 0600; Chmod eksplisit menjaga izin
+	// tetap ketat walau umask proses longgar.
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("chmod temp config: %w", err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temp config: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("sync temp config: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp config: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("replace config: %w", err)
+	}
+	committed = true
+	return nil
 }
 
 func (c *Config) Persist() error {

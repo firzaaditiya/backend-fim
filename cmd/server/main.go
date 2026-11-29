@@ -123,7 +123,9 @@ func main() {
 		} else if count == 0 {
 			log.Println("[FIM] Auto-resume skipped: baseline empty, clearing flag")
 			cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
-			_ = cfg.Persist()
+			if err := cfg.Persist(); err != nil {
+				log.Printf("[FIM] Failed to persist cleared monitoring flag: %v", err)
+			}
 		} else {
 			sc.StartMonitoring(snap.ScanIntervalSec)
 			log.Printf("[FIM] Monitoring auto-resumed (%d baseline files)", count)
@@ -552,7 +554,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	if sc.IsMaintenance() {
 		cycle.MarkSkipped("maintenance_mode")
 		m := cycle.Finish(0, 0, 0)
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		log.Println("[Scan] Skipped: maintenance mode active")
 		return
@@ -562,7 +564,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	if !sc.TryStartScan() {
 		cycle.MarkSkipped("overlap")
 		m := cycle.Finish(0, 0, 0)
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		log.Println("[Scan] Skipped: previous scan cycle still running")
 		return
@@ -577,7 +579,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 		log.Printf("[Scan] Error during scan: %v", err)
 		notifyScanFailure(alertJobs, err)
 		m := cycle.Finish(0, 0, 0)
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		return
 	}
@@ -596,7 +598,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	if err != nil {
 		log.Printf("[Scan] Error getting baseline: %v", err)
 		m := cycle.Finish(len(results), 0, 0)
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		return
 	}
@@ -604,7 +606,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	if len(baseline) == 0 {
 		log.Println("[Scan] No baseline found. Please initialize baseline first.")
 		m := cycle.Finish(len(results), 0, 0)
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		return
 	}
@@ -696,7 +698,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 		m := cycle.Finish(len(results), 0, 0)
 		m.SkippedOversize = compareResult.SkippedOversize
 		m.ExcludedFiles = compareResult.ExcludedFiles
-		_ = db.SaveMetric(m)
+		saveMetric(db, m)
 		broadcastScan(hub, m)
 		return
 	}
@@ -826,9 +828,7 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 	m := cycle.Finish(len(results), recorded, quarantinedCount)
 	m.SkippedOversize = compareResult.SkippedOversize
 	m.ExcludedFiles = compareResult.ExcludedFiles
-	if err := db.SaveMetric(m); err != nil {
-		log.Printf("[Metrics] Failed to save: %v", err)
-	}
+	saveMetric(db, m)
 	log.Printf("[Metrics] cycle: elapsed=%dms mem_alloc=%.2fMB files=%d anomalies=%d quarantined=%d skipped_oversize=%d excluded=%d",
 		m.ElapsedMs, float64(m.MemAllocBytes)/1024.0/1024.0, m.FilesScanned, m.Anomalies, m.Quarantined, m.SkippedOversize, m.ExcludedFiles)
 	broadcastScan(hub, m)
@@ -855,6 +855,14 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 
 	log.Printf("[Scan] Scan cycle complete. %d detected, %d recorded to ledger, %d suppressed (unresolved).",
 		totalAnomalies, recorded, totalAnomalies-recorded)
+}
+
+// saveMetric menyimpan metrik siklus; kegagalan (mis. disk penuh) dicatat
+// di log dan tidak menghentikan pipeline.
+func saveMetric(db *ledger.Ledger, m models.ScanMetric) {
+	if err := db.SaveMetric(m); err != nil {
+		log.Printf("[Metrics] Failed to save: %v", err)
+	}
 }
 
 // broadcastScan menyiarkan ringkasan siklus scan ke klien SSE. Dipanggil

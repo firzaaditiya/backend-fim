@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -230,5 +232,41 @@ func TestSnapshotMarksTelegramEnvSource(t *testing.T) {
 	snap2 := cfg2.Snapshot()
 	if snap2.TelegramTokenFromEnv || snap2.TelegramChatIDFromEnv {
 		t.Fatal("snapshot must not mark Telegram fields as env-sourced without env")
+	}
+}
+
+func TestWriteConfigIsAtomicAndPrivate(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested", "config.json")
+
+	if err := writeConfig(path, map[string]string{"k": "v1"}); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	if err := writeConfig(path, map[string]string{"k": "v2"}); err != nil {
+		t.Fatalf("overwrite: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"v2"`) {
+		t.Fatalf("config not replaced: %s", data)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("temp files left behind: %v", entries)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("mode = %04o, want 0600", info.Mode().Perm())
+		}
 	}
 }
