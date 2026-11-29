@@ -1,4 +1,4 @@
-module github.com/skripsi/fim-ipl
+module github.com/firzaaditiya/backend-fim
 
 go 1.26.0
 

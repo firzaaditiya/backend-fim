@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 type CompareResult struct {

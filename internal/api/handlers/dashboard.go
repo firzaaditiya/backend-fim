@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 type DashboardHandler struct {

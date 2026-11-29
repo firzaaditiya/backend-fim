@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 func TestIsCodeLike(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
 )
 
 type LedgerHandler struct {

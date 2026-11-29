@@ -27,9 +27,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/netguard"
-	"github.com/skripsi/fim-ipl/internal/notifier"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/netguard"
+	"github.com/firzaaditiya/backend-fim/internal/notifier"
 )
 
 // Manager mengelola scheduler backup dan menyediakan trigger manual.

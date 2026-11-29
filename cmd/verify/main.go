@@ -26,8 +26,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 func main() {

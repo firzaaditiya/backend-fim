@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 func TestGetStatusIncludesLastVerified(t *testing.T) {

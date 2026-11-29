@@ -23,7 +23,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/skripsi/fim-ipl/internal/fsx"
+	"github.com/firzaaditiya/backend-fim/internal/fsx"
 )
 
 // Result menggambarkan hasil upaya karantina.

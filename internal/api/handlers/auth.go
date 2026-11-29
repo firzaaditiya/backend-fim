@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/api/middleware"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 	"golang.org/x/crypto/bcrypt"
 )
 

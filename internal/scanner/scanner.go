@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/fsx"
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/fsx"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 type Scanner struct {

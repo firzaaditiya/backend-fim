@@ -14,13 +14,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/skripsi/fim-ipl/internal/api/middleware"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
-	"github.com/skripsi/fim-ipl/internal/netguard"
-	"github.com/skripsi/fim-ipl/internal/realtime"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/netguard"
+	"github.com/firzaaditiya/backend-fim/internal/realtime"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 var (

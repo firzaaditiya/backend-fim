@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 // Cycle merepresentasikan pengukuran satu siklus scan.

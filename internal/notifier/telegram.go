@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 const (

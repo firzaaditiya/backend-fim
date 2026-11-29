@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/api/middleware"
-	"github.com/skripsi/fim-ipl/internal/backup"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
-	"github.com/skripsi/fim-ipl/internal/notifier"
-	"github.com/skripsi/fim-ipl/internal/realtime"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
+	"github.com/firzaaditiya/backend-fim/internal/backup"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/notifier"
+	"github.com/firzaaditiya/backend-fim/internal/realtime"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 func TestOriginAllowed(t *testing.T) {

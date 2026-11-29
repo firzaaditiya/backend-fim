@@ -14,16 +14,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/api"
-	"github.com/skripsi/fim-ipl/internal/backup"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/metrics"
-	"github.com/skripsi/fim-ipl/internal/models"
-	"github.com/skripsi/fim-ipl/internal/notifier"
-	"github.com/skripsi/fim-ipl/internal/quarantine"
-	"github.com/skripsi/fim-ipl/internal/realtime"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/api"
+	"github.com/firzaaditiya/backend-fim/internal/backup"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/metrics"
+	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/notifier"
+	"github.com/firzaaditiya/backend-fim/internal/quarantine"
+	"github.com/firzaaditiya/backend-fim/internal/realtime"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 // CriticalAnomalyThreshold: jumlah anomali dalam satu cycle yang memicu

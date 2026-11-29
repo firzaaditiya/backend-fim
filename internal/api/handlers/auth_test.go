@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/skripsi/fim-ipl/internal/api/middleware"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
 	"golang.org/x/crypto/bcrypt"
 	"path/filepath"
 )

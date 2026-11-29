@@ -6,14 +6,14 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/skripsi/fim-ipl/internal/api/handlers"
-	"github.com/skripsi/fim-ipl/internal/api/middleware"
-	"github.com/skripsi/fim-ipl/internal/backup"
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/notifier"
-	"github.com/skripsi/fim-ipl/internal/realtime"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/api/handlers"
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
+	"github.com/firzaaditiya/backend-fim/internal/backup"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/notifier"
+	"github.com/firzaaditiya/backend-fim/internal/realtime"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 // maxBodyBytes membatasi ukuran request body agar endpoint mutasi tidak bisa

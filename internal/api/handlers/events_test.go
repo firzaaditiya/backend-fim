@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/realtime"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/realtime"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 func TestEventsStreamBroadcasts(t *testing.T) {

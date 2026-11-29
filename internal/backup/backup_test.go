@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
 )
 
 func newTestLedger(t *testing.T) *ledger.Ledger {

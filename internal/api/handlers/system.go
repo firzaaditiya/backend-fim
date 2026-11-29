@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/config"
-	"github.com/skripsi/fim-ipl/internal/scanner"
+	"github.com/firzaaditiya/backend-fim/internal/config"
+	"github.com/firzaaditiya/backend-fim/internal/scanner"
 )
 
 // AppVersion adalah versi aplikasi yang ditampilkan di UI dan /healthz.

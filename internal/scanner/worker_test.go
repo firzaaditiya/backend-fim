@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 func sr(path, hash string) models.ScanResult {

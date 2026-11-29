@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 )
 
 func testBlock(path, action string, quarantined bool) *models.Block {

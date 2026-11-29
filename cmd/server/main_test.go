@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/skripsi/fim-ipl/internal/ledger"
-	"github.com/skripsi/fim-ipl/internal/models"
-	"github.com/skripsi/fim-ipl/internal/quarantine"
+	"github.com/firzaaditiya/backend-fim/internal/ledger"
+	"github.com/firzaaditiya/backend-fim/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/quarantine"
 	bolt "go.etcd.io/bbolt"
 )
 

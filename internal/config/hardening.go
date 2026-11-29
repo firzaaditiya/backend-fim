@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/skripsi/fim-ipl/internal/netguard"
+	"github.com/firzaaditiya/backend-fim/internal/netguard"
 )
 
 // Ancaman yang ditangani di file ini: aplikasi berjalan di VPS yang sama dengan

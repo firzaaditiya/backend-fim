@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/skripsi/fim-ipl/internal/models"
+	"github.com/firzaaditiya/backend-fim/internal/models"
 	bolt "go.etcd.io/bbolt"
 )
 
