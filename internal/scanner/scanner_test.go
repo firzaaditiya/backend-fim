@@ -125,6 +125,9 @@ func TestScanReportsOversizeNonCodeFileAsSkipped(t *testing.T) {
 }
 
 func TestScanRecordsFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits are not available on Windows")
+	}
 	root := t.TempDir()
 	path := filepath.Join(root, "a.php")
 	if err := os.WriteFile(path, []byte("<?php // test"), 0o640); err != nil {

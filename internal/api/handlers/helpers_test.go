@@ -3,6 +3,7 @@ package handlers
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/firzaaditiya/backend-fim/internal/ledger"
@@ -73,7 +74,7 @@ func TestIsPathWithinRoots(t *testing.T) {
 	}
 	link := filepath.Join(insideDir, "link")
 	if err := os.Symlink(outsideDir, link); err != nil {
-		t.Fatalf("symlink: %v", err)
+		t.Skipf("symlink unavailable in this environment: %v", err)
 	}
 	if isPathWithinRoots([]string{root}, filepath.Join(link, "secret.txt")) {
 		t.Fatal("expected path through a symlink escaping the root to be rejected")
@@ -151,6 +152,9 @@ func TestValidateOrigins(t *testing.T) {
 }
 
 func TestScanAndSaveBaselineRecordsModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits are not available on Windows")
+	}
 	// Regresi T-06: rebuild baseline HARUS mencatat mode tiap berkas.
 	// Sebelum perbaikan, scanAndSaveBaseline menulis Mode 0 untuk semua
 	// berkas; siklus berikutnya mengadopsi mode diam-diam sehingga digest

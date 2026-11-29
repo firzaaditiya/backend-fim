@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -111,6 +112,9 @@ func TestFilterActiveQuarantineKeepsChangedFile(t *testing.T) {
 }
 
 func TestDetectQuarantineBreaches(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits are not available on Windows")
+	}
 	mkfile := func(t *testing.T, mode os.FileMode) string {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "victim.php")
