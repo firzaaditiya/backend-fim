@@ -1,0 +1,6 @@
+# Normalise line endings so shell scripts and Go sources work when a
+# Windows checkout is used from WSL or copied to a Linux server.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+# Evidence files are kept byte-for-byte as recorded.
+docs/evidence/** -text
