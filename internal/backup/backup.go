@@ -317,6 +317,20 @@ func formatCaption(label, filename string, exp *ledger.LedgerExport) string {
 	)
 }
 
+// Header webhook. WebhookHeaderPrefix adalah nama resmi sejak v1.7.0;
+// legacyWebhookHeaderPrefix (v1.6.0 dan sebelumnya) ikut dikirim dengan
+// nilai yang sama agar penerima lama tetap bisa memverifikasi tanda tangan
+// selama masa transisi. Hapus salinan legacy di v1.8.0.
+const (
+	WebhookHeaderPrefix       = "X-FIM-"
+	legacyWebhookHeaderPrefix = "X-FIM-IPL-"
+)
+
+func setWebhookHeader(req *http.Request, name, value string) {
+	req.Header.Set(WebhookHeaderPrefix+name, value)
+	req.Header.Set(legacyWebhookHeaderPrefix+name, value)
+}
+
 func (m *Manager) postWebhook(url, filename string, payload []byte) error {
 	// Validasi ulang sesaat sebelum pengiriman: URL yang lolos saat
 	// disimpan dapat berubah menjadi internal bila DNS-nya di-rebind.
@@ -335,7 +349,7 @@ func (m *Manager) postWebhook(url, filename string, payload []byte) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-FIM-IPL-File", filename)
+	setWebhookHeader(req, "File", filename)
 	// Tanda tangani export agar penerima bisa membedakan export asli dari
 	// POST palsu: HMAC-SHA256(secret, timestamp + "." + body). Penerima
 	// menghitung ulang HMAC yang sama, membandingkan constant-time, dan
@@ -349,8 +363,8 @@ func (m *Manager) postWebhook(url, filename string, payload []byte) error {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(ts + "."))
 		mac.Write(payload)
-		req.Header.Set("X-FIM-IPL-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
-		req.Header.Set("X-FIM-IPL-Timestamp", ts)
+		setWebhookHeader(req, "Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		setWebhookHeader(req, "Timestamp", ts)
 	}
 
 	resp, err := m.webhookClient().Do(req)

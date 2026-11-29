@@ -165,8 +165,8 @@ func TestPostWebhookSignsWithHMAC(t *testing.T) {
 	var gotSig, gotTS string
 	var gotBody []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotSig = r.Header.Get("X-FIM-IPL-Signature")
-		gotTS = r.Header.Get("X-FIM-IPL-Timestamp")
+		gotSig = r.Header.Get("X-FIM-Signature")
+		gotTS = r.Header.Get("X-FIM-Timestamp")
 		body, _ := io.ReadAll(r.Body)
 		gotBody = body
 		w.WriteHeader(http.StatusOK)
@@ -203,8 +203,8 @@ func TestPostWebhookSignsWithHMAC(t *testing.T) {
 func TestPostWebhookNoSignatureWithoutSecret(t *testing.T) {
 	var gotSig, gotTS string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotSig = r.Header.Get("X-FIM-IPL-Signature")
-		gotTS = r.Header.Get("X-FIM-IPL-Timestamp")
+		gotSig = r.Header.Get("X-FIM-Signature")
+		gotTS = r.Header.Get("X-FIM-Timestamp")
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -230,5 +230,30 @@ func TestGuardedDialRefusesLocalhostName(t *testing.T) {
 	}
 	if _, err := guardedDialContext(ctx, "tcp", "127.0.0.1:9"); err == nil {
 		t.Fatal("expected dial to 127.0.0.1 to be refused")
+	}
+}
+
+func TestPostWebhookSendsLegacyHeaderCopies(t *testing.T) {
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	m := NewManager(newTestLedger(t), nil, "", time.Hour)
+	m.allowLocalWebhook = true
+	m.SetWebhookSecret("test-secret")
+	if err := m.postWebhook(srv.URL+"/hook", "test.json", []byte(`{}`)); err != nil {
+		t.Fatalf("postWebhook: %v", err)
+	}
+	for _, name := range []string{"File", "Signature", "Timestamp"} {
+		cur, legacy := got.Get("X-FIM-"+name), got.Get("X-FIM-IPL-"+name)
+		if cur == "" || cur != legacy {
+			t.Errorf("%s: X-FIM-=%q X-FIM-IPL-=%q, want equal non-empty", name, cur, legacy)
+		}
+	}
+	if got.Get("X-FIM-File") != "test.json" {
+		t.Errorf("X-FIM-File = %q", got.Get("X-FIM-File"))
 	}
 }

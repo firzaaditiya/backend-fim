@@ -48,7 +48,7 @@ type Config struct {
 	SessionEpoch int `json:"session_epoch"`
 
 	// WebhookSecret adalah secret HMAC untuk menandatangani export ledger
-	// ke webhook (header X-FIM-IPL-Signature). Hanya dari environment
+	// ke webhook (header X-FIM-Signature). Hanya dari environment
 	// (FIM_WEBHOOK_SECRET); TIDAK PERNAH ditulis ke config.json (json:"-"
 	// di struct ini dan di Snapshot) dan tidak bisa diubah lewat Settings
 	// API. Kosong = webhook dikirim tanpa tanda tangan (penerima tidak
