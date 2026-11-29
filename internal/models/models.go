@@ -176,12 +176,12 @@ type AnomalyEvent struct {
 }
 
 // ScanMetric adalah data telemetri satu siklus scan.
-// Digunakan untuk grafik performa di dashboard dan laporan skripsi.
+// Digunakan untuk grafik performa di dashboard.
 type ScanMetric struct {
 	Timestamp time.Time `json:"timestamp"`
 	ElapsedMs int64     `json:"elapsed_ms"`
 	// MemAllocBytes adalah heap Alloc runtime Go pada AKHIR siklus, bukan
-	// alokasi yang dipakai oleh siklus itu (lihat metrics.Finish). Naskah
+	// alokasi yang dipakai oleh siklus itu (lihat metrics.Finish). Laporan
 	// harus menyebutnya "alokasi heap pada akhir siklus".
 	MemAllocBytes uint64 `json:"mem_alloc_bytes"`
 	MemSysBytes   uint64 `json:"mem_sys_bytes"`
@@ -241,5 +241,4 @@ type LoginRequest struct {
 // Catatan v1.2.0: struct LoginResponse yang lama (dengan field Token) sengaja
 // dihapus karena sejak v1.1.0 token tidak pernah dikembalikan di badan JSON;
 // token hanya hidup di kuki HttpOnly. Menyimpan struct itu hanya akan
-// membingungkan pembaca kode dan penguji yang mengira masih ada jalur token
-// lewat JSON.
+// membingungkan pembaca kode yang mengira masih ada jalur token lewat JSON.

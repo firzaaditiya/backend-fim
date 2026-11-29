@@ -43,34 +43,34 @@ func requestWithOrigin(method, host, origin string) *http.Request {
 }
 
 func TestCsrfOriginRejected(t *testing.T) {
-	allowed := []string{"https://fim.tpqalfawwaz.web.id"}
+	allowed := []string{"https://fim.example.com"}
 
 	// Tanpa Origin (curl/alat admin): lolos.
-	if csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", ""), allowed) {
+	if csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", ""), allowed) {
 		t.Fatal("expected empty Origin to be allowed")
 	}
 	// Same-origin lewat proxy: lolos.
-	if csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "https://fim.tpqalfawwaz.web.id"), allowed) {
+	if csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "https://fim.example.com"), allowed) {
 		t.Fatal("expected same-origin to be allowed")
 	}
 	// Origin terdaftar: lolos.
-	if csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "https://fim.tpqalfawwaz.web.id"), allowed) {
+	if csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "https://fim.example.com"), allowed) {
 		t.Fatal("expected allowlisted origin to be allowed")
 	}
 	// Origin asing: ditolak.
-	if !csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "https://evil.example.com"), allowed) {
+	if !csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "https://evil.example.com"), allowed) {
 		t.Fatal("expected foreign origin to be rejected")
 	}
 	// Allowlist kosong + Origin asing: ditolak (fail-closed, v1.4.0).
-	if !csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "https://evil.example.com"), nil) {
+	if !csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "https://evil.example.com"), nil) {
 		t.Fatal("expected foreign origin to be rejected when allowlist is empty")
 	}
 	// Allowlist kosong + same-origin: tetap lolos.
-	if csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "https://fim.tpqalfawwaz.web.id"), nil) {
+	if csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "https://fim.example.com"), nil) {
 		t.Fatal("expected same-origin to be allowed when allowlist is empty")
 	}
 	// Origin tidak valid: ditolak.
-	if !csrfOriginRejected(requestWithOrigin("POST", "fim.tpqalfawwaz.web.id", "://bad"), allowed) {
+	if !csrfOriginRejected(requestWithOrigin("POST", "fim.example.com", "://bad"), allowed) {
 		t.Fatal("expected malformed origin to be rejected")
 	}
 }

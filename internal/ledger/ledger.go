@@ -1215,7 +1215,7 @@ func (l *Ledger) GetMetrics(limit int) ([]models.ScanMetric, error) {
 // ---------------------------------------------------------------------------
 
 // LedgerExport adalah bentuk portable dari seluruh isi ledger untuk keperluan
-// backup eksternal (Telegram dokumen / webhook / arsip skripsi).
+// backup eksternal (dokumen Telegram, webhook, arsip).
 type LedgerExport struct {
 	GeneratedAt time.Time           `json:"generated_at"`
 	TotalBlocks int                 `json:"total_blocks"`

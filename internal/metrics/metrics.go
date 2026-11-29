@@ -1,7 +1,7 @@
 // Package metrics menyediakan kolektor untuk mencatat performa FIM Engine
 // (response time & memory usage) per siklus pemindaian. Metrik disimpan ke
 // dalam ledger (bucket "metrics") sehingga bisa ditarik ulang oleh dashboard
-// untuk keperluan grafik dan laporan skripsi.
+// untuk grafik performa.
 package metrics
 
 import (

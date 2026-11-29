@@ -15,7 +15,7 @@ import (
 // (mis. www-data), file config yang bisa dibaca user tersebut akan membocorkan
 // JWT secret (bisa memalsukan token admin), token bot Telegram, dan hash
 // password. Pengerasan di sini adalah lapisan kedua; lapisan utama adalah user
-// OS terpisah untuk daemon (lihat scripts/fim-ipl.service).
+// OS terpisah untuk daemon (lihat deploy/fim.service).
 
 // minJWTSecretLength adalah panjang minimum rahasia JWT (32 byte acak).
 const minJWTSecretLength = 32
@@ -95,7 +95,7 @@ func checkSecrets(c *Config) error {
 //
 // PENGECUALIAN AUDITOR (T-07): hash bcrypt auditor di config.json
 // DIIZINKAN. Auditor dibuat saat runtime lewat API SetupAuditor, dan user
-// daemon (fim-ipl) tidak bisa menulis ke fim.env (root:root 0600),
+// daemon (fim) tidak bisa menulis ke fim.env (root:root 0600),
 // sehingga memindahkan auditor ke env akan merusak alur setup. Hash bcrypt
 // bukan kredensial yang bisa dipakai — tidak bisa ditempel ke form login;
 // yang bisa dilakukan penyerang hanyalah brute-force offline, yang
@@ -103,15 +103,14 @@ func checkSecrets(c *Config) error {
 // tetap ditolak (migrasi di Load mengubahnya menjadi hash sebelum
 // pemeriksaan ini berjalan).
 //
-// Konsekuensi yang harus dipahami penguji: mode ini TIDAK kompatibel dengan
-// penyimpanan Telegram lewat Settings API, karena API itu memang menulis
-// ke config.json. Deployment yang memakai Settings API (seperti produksi
-// TPQ Al-Fawwaz sebelum T-07) harus mematikan flag ini dan menerima
-// config.json (0600, milik fim-ipl) sebagai sumber kebenaran runtime
-// untuk Telegram, sementara JWT secret + password admin tetap dari
-// fim.env. Sejak langkah produksi T-07, Telegram dikelola lewat fim.env
-// dan flag ini aktif di produksi; UpdateSettings menolak perubahan
-// Telegram bila sumbernya env (lihat settings.go).
+// Konsekuensi operasional: mode ini TIDAK kompatibel dengan penyimpanan
+// Telegram lewat Settings API, karena API itu menulis ke config.json.
+// Deployment yang ingin mengelola Telegram dari dasbor harus mematikan
+// flag ini dan menerima config.json (0600, milik user fim) sebagai sumber
+// kebenaran runtime untuk Telegram, sementara JWT secret dan password
+// admin tetap dari fim.env. Bila Telegram dikelola lewat fim.env (setelan
+// deploy bawaan), flag ini aktif dan UpdateSettings menolak perubahan
+// Telegram yang bersumber dari env (lihat settings.go).
 func checkExternalSecrets(c *Config) error {
 	if os.Getenv("FIM_REQUIRE_EXTERNAL_SECRETS") != "1" {
 		return nil

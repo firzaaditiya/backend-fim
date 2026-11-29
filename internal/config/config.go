@@ -58,7 +58,7 @@ type Config struct {
 	AdminUsername string `json:"admin_username"`
 	AdminPassword string `json:"admin_password"`
 
-	// Auditor adalah role read-only (manajemen/kepala yayasan).
+	// Auditor adalah role read-only (mis. untuk manajemen).
 	// Kosong = belum dibuat; dibuat oleh Super Admin via POST /api/v1/setup/auditor.
 	AuditorUsername string `json:"auditor_username"`
 	AuditorPassword string `json:"auditor_password"`
@@ -84,7 +84,7 @@ type Config struct {
 	// TIDAK ada origin lintas situs yang diizinkan: header CORS tidak
 	// dikirim, dan mutasi dengan Origin yang berbeda dari Host request
 	// ditolak. Produksi wajib mengisinya dengan origin dashboard, mis.
-	// https://fim.tpqalfawwaz.web.id.
+	// https://fim.example.com.
 	AllowedOrigins []string `json:"allowed_origins"`
 
 	DBPath string `json:"db_path"`

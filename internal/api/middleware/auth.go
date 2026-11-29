@@ -10,7 +10,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// Role-based access control untuk skripsi:
+// Peran (RBAC):
 //   - super_admin : akses penuh (setup baseline, settings, quarantine release)
 //   - auditor     : read-only (dashboard, ledger, metrics, export, verify)
 const (
@@ -19,6 +19,9 @@ const (
 )
 
 // tokenIssuer adalah issuer JWT yang wajib ada di setiap token valid.
+// Nilainya sengaja tetap "fim-ipl": mengubahnya membatalkan seluruh sesi
+// aktif saat upgrade, jadi rename ditunda ke rilis yang memuat perubahan
+// protokol.
 const tokenIssuer = "fim-ipl"
 
 // SessionCookieName adalah satu-satunya pembawa sesi. Sejak v1.1.0, JWT

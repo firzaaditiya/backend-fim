@@ -104,7 +104,7 @@ func (h *LedgerHandler) VerifyBaseline(w http.ResponseWriter, r *http.Request) {
 }
 
 // ExportLedger mengirim seluruh isi ledger dalam bentuk JSON (attachment).
-// Cocok untuk arsip / audit / laporan skripsi.
+// Dipakai untuk arsip, audit, dan verifikasi mandiri (cmd/verify).
 func (h *LedgerHandler) ExportLedger(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
