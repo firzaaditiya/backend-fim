@@ -32,6 +32,9 @@ const (
 	maxListedFiles = 5
 )
 
+// ErrNotConfigured dikembalikan bila token bot atau chat ID belum diatur.
+var ErrNotConfigured = errors.New("telegram token or chat_id not configured")
+
 // Telegram adalah klien Bot API untuk notifikasi operasional.
 //
 // Pesan dikirim sebagai HTML (parse_mode=HTML) dengan emoji hanya pada
@@ -115,7 +118,7 @@ func (t *Telegram) SendBatchAlert(blocks []*models.Block, totalAnomalies int) er
 
 func (t *Telegram) SendTestMessage() error {
 	if !t.IsConfigured() {
-		return fmt.Errorf("telegram token or chat_id not configured")
+		return ErrNotConfigured
 	}
 	_, chatID := t.getCredentials()
 
@@ -137,7 +140,7 @@ func (t *Telegram) SendTestMessage() error {
 // server dan admin tidak mendapat peringatan.
 func (t *Telegram) SendSystemAlert(title, detail string) error {
 	if !t.IsConfigured() {
-		return fmt.Errorf("telegram token or chat_id not configured")
+		return ErrNotConfigured
 	}
 
 	var b strings.Builder

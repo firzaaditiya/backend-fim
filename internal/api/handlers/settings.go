@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -114,16 +115,16 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	}
 
 	if req.ScanIntervalSec != 0 && (req.ScanIntervalSec < scanner.MinIntervalSec || req.ScanIntervalSec > scanner.MaxIntervalSec) {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("scan_interval_sec must be between %d and %d", scanner.MinIntervalSec, scanner.MaxIntervalSec))
+		writeErrorCode(w, http.StatusBadRequest, "invalid_interval", fmt.Sprintf("scan_interval_sec must be between %d and %d", scanner.MinIntervalSec, scanner.MaxIntervalSec))
 		return
 	}
 	if req.WorkerCount != 0 && (req.WorkerCount < scanner.MinWorkers || req.WorkerCount > scanner.MaxWorkers) {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("worker_count must be between %d and %d", scanner.MinWorkers, scanner.MaxWorkers))
+		writeErrorCode(w, http.StatusBadRequest, "invalid_worker_count", fmt.Sprintf("worker_count must be between %d and %d", scanner.MinWorkers, scanner.MaxWorkers))
 		return
 	}
 	if req.BackupWebhookURL != nil {
 		if err := validateWebhookURL(*req.BackupWebhookURL); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeErrorCode(w, http.StatusBadRequest, "invalid_webhook_url", err.Error())
 			return
 		}
 	}
@@ -135,18 +136,18 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	// diam-diam mengabaikan.
 	envSnap := h.cfg.Snapshot()
 	if req.TelegramToken != "" && envSnap.TelegramTokenFromEnv {
-		writeError(w, http.StatusBadRequest, "telegram_token is managed via environment (fim.env); remove it from fim.env to manage it here")
+		writeErrorCode(w, http.StatusBadRequest, "telegram_env_managed", "telegram_token is managed via environment (fim.env); remove it from fim.env to manage it here")
 		return
 	}
 	if req.TelegramChatID != nil && envSnap.TelegramChatIDFromEnv {
-		writeError(w, http.StatusBadRequest, "telegram_chat_id is managed via environment (fim.env); remove it from fim.env to manage it here")
+		writeErrorCode(w, http.StatusBadRequest, "telegram_env_managed", "telegram_chat_id is managed via environment (fim.env); remove it from fim.env to manage it here")
 		return
 	}
 	// Pola pengecualian divalidasi sintaksnya sebelum disimpan (T-05):
 	// pola yang tidak valid tidak boleh masuk config.
 	if req.ExcludeGlobs != nil {
 		if err := scanner.ValidateGlobs(req.ExcludeGlobs); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeErrorCode(w, http.StatusBadRequest, "invalid_exclude_glob", err.Error())
 			return
 		}
 	}
@@ -156,7 +157,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	if len(req.WatchPaths) > 0 {
 		watchPaths, err = validateWatchPaths(req.WatchPaths)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeErrorCode(w, http.StatusBadRequest, "invalid_watch_path", err.Error())
 			return
 		}
 	}
@@ -195,7 +196,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	if req.AllowedOrigins != nil {
 		origins, err = validateOrigins(req.AllowedOrigins)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeErrorCode(w, http.StatusBadRequest, "invalid_origin", err.Error())
 			return
 		}
 	}
@@ -267,7 +268,7 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 			c.AllowedOrigins = prev.AllowedOrigins
 		})
 		log.Printf("[Settings] Failed to persist config: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to save settings")
+		writeErrorCode(w, http.StatusInternalServerError, "save_failed", "failed to save settings")
 		return
 	}
 
@@ -298,7 +299,7 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if h.scanner.IsRunning() {
-		writeError(w, http.StatusConflict, "monitoring already running")
+		writeErrorCode(w, http.StatusConflict, "monitoring_running", "monitoring already running")
 		return
 	}
 
@@ -308,7 +309,7 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if baselineCount == 0 {
-		writeError(w, http.StatusConflict, "initialize baseline before starting monitoring")
+		writeErrorCode(w, http.StatusConflict, "baseline_missing", "initialize baseline before starting monitoring")
 		return
 	}
 
@@ -320,7 +321,7 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 	if err := h.cfg.Persist(); err != nil {
 		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to save monitoring state")
+		writeErrorCode(w, http.StatusInternalServerError, "save_failed", "failed to save monitoring state")
 		return
 	}
 
@@ -345,7 +346,7 @@ func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request)
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if !h.scanner.IsRunning() {
-		writeError(w, http.StatusConflict, "monitoring not running")
+		writeErrorCode(w, http.StatusConflict, "monitoring_not_running", "monitoring not running")
 		return
 	}
 
@@ -357,7 +358,7 @@ func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request)
 	if err := h.cfg.Persist(); err != nil {
 		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = true })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to save monitoring state")
+		writeErrorCode(w, http.StatusInternalServerError, "save_failed", "failed to save monitoring state")
 		return
 	}
 
@@ -380,7 +381,7 @@ func (h *SettingsHandler) InitializeBaseline(w http.ResponseWriter, r *http.Requ
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if h.scanner.IsRunning() {
-		writeError(w, http.StatusConflict, "stop monitoring before re-initializing baseline")
+		writeErrorCode(w, http.StatusConflict, "monitoring_running", "stop monitoring before re-initializing baseline")
 		return
 	}
 
@@ -451,11 +452,11 @@ func (h *SettingsHandler) TestTelegram(w http.ResponseWriter, r *http.Request) {
 
 	if err := tg.SendTestMessage(); err != nil {
 		log.Printf("[Settings] Telegram test failed: %v", err)
-		status := http.StatusBadGateway
-		if strings.Contains(err.Error(), "not configured") {
-			status = http.StatusBadRequest
+		if errors.Is(err, notifier.ErrNotConfigured) {
+			writeErrorCode(w, http.StatusBadRequest, "telegram_not_configured", "telegram test failed: "+err.Error())
+			return
 		}
-		writeJSON(w, status, map[string]string{"error": "telegram test failed: " + err.Error()})
+		writeErrorCode(w, http.StatusBadGateway, "telegram_failed", "telegram test failed: "+err.Error())
 		return
 	}
 

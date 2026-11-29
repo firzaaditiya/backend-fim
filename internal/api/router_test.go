@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -168,4 +169,59 @@ func TestAdminMutationIsAuditedEndToEnd(t *testing.T) {
 func blockCount(l *ledger.Ledger) (int, error) {
 	counts, err := l.GetDashboardCounts()
 	return counts.TotalBlocks, err
+}
+
+func decodeErrorBody(t *testing.T, rec *httptest.ResponseRecorder) middleware.ErrorBody {
+	t.Helper()
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
+	var body middleware.ErrorBody
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode error body: %v", err)
+	}
+	if body.Error == "" {
+		t.Fatal("error message must not be empty")
+	}
+	return body
+}
+
+func TestErrorResponsesCarryStableCodes(t *testing.T) {
+	router, _ := testRouter(t)
+
+	cases := []struct {
+		name   string
+		req    func() *http.Request
+		status int
+		code   string
+	}{
+		{"auditor mutation", func() *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "http://example.com/api/v1/monitoring/start", nil)
+			r.AddCookie(&http.Cookie{Name: "fim_session", Value: tokenFor(t, "auditor1", middleware.RoleAuditor)})
+			return r
+		}, http.StatusForbidden, "read_only"},
+		{"missing session", func() *http.Request {
+			return httptest.NewRequest(http.MethodGet, "http://example.com/api/v1/dashboard/stats", nil)
+		}, http.StatusUnauthorized, middleware.CodeUnauthorized},
+		{"cross-origin mutation", func() *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "http://example.com/api/v1/monitoring/start", nil)
+			r.Header.Set("Origin", "https://evil.example.org")
+			return r
+		}, http.StatusForbidden, "origin_forbidden"},
+		{"unknown path", func() *http.Request {
+			return httptest.NewRequest(http.MethodGet, "http://example.com/other", nil)
+		}, http.StatusNotFound, middleware.CodeNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, tc.req())
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			if got := decodeErrorBody(t, rec).Code; got != tc.code {
+				t.Fatalf("code = %q, want %q", got, tc.code)
+			}
+		})
+	}
 }

@@ -33,6 +33,10 @@ import (
 	"github.com/firzaaditiya/backend-fim/internal/notifier"
 )
 
+// ErrNoChannel dikembalikan RunOnce bila Telegram maupun webhook belum
+// dikonfigurasi.
+var ErrNoChannel = errors.New("no backup channel configured")
+
 // Manager mengelola scheduler backup dan menyediakan trigger manual.
 type Manager struct {
 	ledger     *ledger.Ledger
@@ -244,7 +248,7 @@ func (m *Manager) RunOnce(label string) error {
 
 	telegramConfigured := m.telegram != nil && m.telegram.IsConfigured()
 	if !telegramConfigured && webhook == "" {
-		return errors.New("no backup channel configured")
+		return ErrNoChannel
 	}
 
 	exp, err := m.ledger.ExportAll(true)

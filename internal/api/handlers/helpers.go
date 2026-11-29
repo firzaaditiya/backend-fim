@@ -34,9 +34,15 @@ func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 	_ = json.NewEncoder(w).Encode(data)
 }
 
-// writeError menulis respons error JSON {"error": msg}.
+// writeError menulis respons error JSON dengan kode generik sesuai status.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	middleware.WriteError(w, status, msg)
+}
+
+// writeErrorCode menulis respons error JSON dengan kode spesifik yang
+// dipetakan frontend ke pesan yang bisa ditindaklanjuti operator.
+func writeErrorCode(w http.ResponseWriter, status int, code, msg string) {
+	middleware.WriteErrorCode(w, status, code, msg)
 }
 
 // scanAndSaveBaseline menjalankan scan penuh secara eksklusif lalu mengganti
@@ -77,11 +83,9 @@ func scanAndSaveBaseline(sc *scanner.Scanner, l *ledger.Ledger) (int, error) {
 func writeBaselineError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errScanBusy):
-		writeError(w, http.StatusConflict, "a scan is already running")
+		writeErrorCode(w, http.StatusConflict, "scan_busy", "a scan is already running")
 	case errors.Is(err, errNoFiles):
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "no files found; check that watch paths exist and contain files",
-		})
+		writeErrorCode(w, http.StatusBadRequest, "no_files", "no files found; check that watch paths exist and contain files")
 	default:
 		writeError(w, http.StatusInternalServerError, "baseline operation failed")
 	}

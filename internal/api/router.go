@@ -99,7 +99,7 @@ func NewRouter(
 		// -------- Rate limit login (lebih ketat) --------
 		if (path == loginPath || path == "/api/v1/setup") && !loginLimiter.Allow(r) {
 			w.Header().Set("Retry-After", "60")
-			middleware.WriteError(w, http.StatusTooManyRequests, "rate limit exceeded: too many login attempts")
+			middleware.WriteErrorCode(w, http.StatusTooManyRequests, "login_rate_limited", "rate limit exceeded: too many login attempts")
 			return
 		}
 
@@ -120,7 +120,7 @@ func NewRouter(
 		if r.Method == http.MethodPost || r.Method == http.MethodPut ||
 			r.Method == http.MethodDelete || r.Method == http.MethodPatch {
 			if csrfOriginRejected(r, cfg.GetAllowedOrigins()) {
-				middleware.WriteError(w, http.StatusForbidden, "forbidden: origin not allowed")
+				middleware.WriteErrorCode(w, http.StatusForbidden, "origin_forbidden", "forbidden: origin not allowed")
 				return
 			}
 		}
@@ -140,7 +140,7 @@ func NewRouter(
 		}
 
 		if !strings.HasPrefix(path, "/api/v1/") {
-			http.NotFound(w, r)
+			middleware.WriteError(w, http.StatusNotFound, "not found")
 			return
 		}
 
@@ -158,7 +158,7 @@ func NewRouter(
 		// Helper: tolak auditor pada endpoint mutasi (read-only enforcement).
 		forbidAuditor := func() bool {
 			if isAuditor {
-				middleware.WriteError(w, http.StatusForbidden, "forbidden: auditor is read-only")
+				middleware.WriteErrorCode(w, http.StatusForbidden, "read_only", "forbidden: auditor is read-only")
 				return true
 			}
 			return false
@@ -269,7 +269,7 @@ func NewRouter(
 			settingsHandler.TestTelegram(w, r)
 
 		default:
-			http.NotFound(w, r)
+			middleware.WriteError(w, http.StatusNotFound, "not found")
 		}
 	})
 

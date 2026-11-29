@@ -2,12 +2,14 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 
+	"github.com/firzaaditiya/backend-fim/internal/api/middleware"
 	"github.com/firzaaditiya/backend-fim/internal/backup"
 	"github.com/firzaaditiya/backend-fim/internal/config"
 	"github.com/firzaaditiya/backend-fim/internal/ledger"
@@ -77,9 +79,7 @@ func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Reque
 	actor := actorFromRequest(r, h.cfg, h.ledger)
 
 	if h.scanner.IsRunning() && !h.scanner.IsMaintenance() {
-		writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "stop monitoring or enable maintenance mode before rebuilding baseline",
-		})
+		writeErrorCode(w, http.StatusConflict, "monitoring_running", "stop monitoring or enable maintenance mode before rebuilding baseline")
 		return
 	}
 
@@ -100,9 +100,15 @@ func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Reque
 		for _, f := range qfiles {
 			paths = append(paths, f.FilePath)
 		}
-		writeJSON(w, http.StatusConflict, map[string]interface{}{
-			"error":             "baseline rebuild refused: files are still quarantined; release or delete them first",
-			"quarantined_files": paths,
+		middleware.WriteErrorBody(w, http.StatusConflict, struct {
+			middleware.ErrorBody
+			QuarantinedFiles []string `json:"quarantined_files"`
+		}{
+			ErrorBody: middleware.ErrorBody{
+				Error: "baseline rebuild refused: files are still quarantined; release or delete them first",
+				Code:  "files_quarantined",
+			},
+			QuarantinedFiles: paths,
 		})
 		return
 	}
@@ -111,7 +117,7 @@ func (h *MaintenanceHandler) UpdateBaseline(w http.ResponseWriter, r *http.Reque
 	// perubahan sebelumnya, jadi alasannya harus tercatat di ledger.
 	reason, ok := parseReason(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "reason required (1-500 characters)")
+		writeErrorCode(w, http.StatusBadRequest, "reason_required", "reason required (1-500 characters)")
 		return
 	}
 
@@ -172,7 +178,7 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 		Reason   string `json:"reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.FilePath == "" {
-		writeError(w, http.StatusBadRequest, "file_path required")
+		writeErrorCode(w, http.StatusBadRequest, "file_path_required", "file_path required")
 		return
 	}
 
@@ -181,15 +187,13 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 	// di ledger bersama siapa yang melepas.
 	reason, ok := validateReason(req.Reason)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "reason required (1-500 characters)")
+		writeErrorCode(w, http.StatusBadRequest, "reason_required", "reason required (1-500 characters)")
 		return
 	}
 
 	cleanPath := filepath.Clean(req.FilePath)
 	if !isPathWithinRoots(h.cfg.GetWatchPaths(), cleanPath) {
-		writeJSON(w, http.StatusForbidden, map[string]string{
-			"error": "file is outside configured watch paths",
-		})
+		writeErrorCode(w, http.StatusForbidden, "outside_watch_paths", "file is outside configured watch paths")
 		return
 	}
 
@@ -199,7 +203,7 @@ func (h *QuarantineHandler) Release(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !quarantined {
-		writeError(w, http.StatusConflict, "file is not currently quarantined")
+		writeErrorCode(w, http.StatusConflict, "not_quarantined", "file is not currently quarantined")
 		return
 	}
 
@@ -315,7 +319,11 @@ func (h *BackupHandler) Run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.mgr.RunOnce("manual"); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		code := "backup_failed"
+		if errors.Is(err, backup.ErrNoChannel) {
+			code = "backup_no_channel"
+		}
+		writeErrorCode(w, http.StatusInternalServerError, code, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{

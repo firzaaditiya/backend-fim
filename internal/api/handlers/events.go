@@ -72,13 +72,13 @@ func (h *EventsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.hub.Subscribers() >= sseMaxSubscribers {
-		writeError(w, http.StatusTooManyRequests, "too many event streams")
+		writeErrorCode(w, http.StatusTooManyRequests, "too_many_streams", "too many event streams")
 		return
 	}
 
 	ip := middleware.ClientIP(r)
 	if !h.acquire(ip) {
-		writeError(w, http.StatusTooManyRequests, "too many event streams for this client")
+		writeErrorCode(w, http.StatusTooManyRequests, "too_many_streams", "too many event streams for this client")
 		return
 	}
 	defer h.release(ip)

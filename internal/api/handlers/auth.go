@@ -95,7 +95,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		// meninggalkan jejak di log untuk insiden response. Username
 		// dipotong 64 karakter agar baris log tidak membengkak.
 		log.Printf("[Auth] Login failed for user %q from %s", truncateLogValue(req.Username, 64), middleware.ClientIP(r))
-		writeError(w, http.StatusUnauthorized, "invalid credentials")
+		writeErrorCode(w, http.StatusUnauthorized, "invalid_credentials", "invalid credentials")
 		return
 	}
 	log.Printf("[Auth] Login succeeded for user %q (role=%s) from %s", truncateLogValue(req.Username, 64), role, middleware.ClientIP(r))
@@ -204,13 +204,13 @@ func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 	// sini agar klien mendapat 400 yang jelas, bukan 500 "failed to hash".
 	username := strings.TrimSpace(req.Username)
 	if username == "" || len(req.Password) < 8 || len(req.Password) > 72 {
-		writeError(w, http.StatusBadRequest, "username required and password must be 8-72 characters")
+		writeErrorCode(w, http.StatusBadRequest, "invalid_credentials_format", "username required and password must be 8-72 characters")
 		return
 	}
 
 	snap := h.cfg.Snapshot()
 	if username == snap.AdminUsername {
-		writeError(w, http.StatusConflict, "username already taken by admin")
+		writeErrorCode(w, http.StatusConflict, "username_taken", "username already taken by admin")
 		return
 	}
 
@@ -237,7 +237,7 @@ func (h *AuthHandler) SetupAuditor(w http.ResponseWriter, r *http.Request) {
 			c.AuditorPassword = old.AuditorPassword
 			c.SessionEpoch = old.SessionEpoch
 		})
-		writeError(w, http.StatusInternalServerError, "failed to save config")
+		writeErrorCode(w, http.StatusInternalServerError, "save_failed", "failed to save config")
 		return
 	}
 
@@ -289,7 +289,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	defer h.setupMu.Unlock()
 
 	if h.cfg.IsAdminConfigured() {
-		writeError(w, http.StatusForbidden, "password already configured")
+		writeErrorCode(w, http.StatusForbidden, "already_configured", "password already configured")
 		return
 	}
 
@@ -308,7 +308,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 	// Batas 72 byte karena bcrypt menolak password yang lebih panjang.
 	username := strings.TrimSpace(req.Username)
 	if username == "" || len(req.Password) < 8 || len(req.Password) > 72 {
-		writeError(w, http.StatusBadRequest, "username required and password must be 8-72 characters")
+		writeErrorCode(w, http.StatusBadRequest, "invalid_credentials_format", "username required and password must be 8-72 characters")
 		return
 	}
 
@@ -335,7 +335,7 @@ func (h *AuthHandler) SetupPassword(w http.ResponseWriter, r *http.Request) {
 			c.AdminPassword = old.AdminPassword
 			c.SessionEpoch = old.SessionEpoch
 		})
-		writeError(w, http.StatusInternalServerError, "failed to save config")
+		writeErrorCode(w, http.StatusInternalServerError, "save_failed", "failed to save config")
 		return
 	}
 

@@ -411,3 +411,38 @@ func blockCount(l *ledger.Ledger) (int, error) {
 	counts, err := l.GetDashboardCounts()
 	return counts.TotalBlocks, err
 }
+
+func TestUpdateSettingsValidationCodes(t *testing.T) {
+	root := t.TempDir()
+	l, err := ledger.New(filepath.Join(t.TempDir(), "settings-codes.db"))
+	if err != nil {
+		t.Fatalf("ledger.New: %v", err)
+	}
+	defer l.Close()
+	cfg := testAdminConfig(root)
+	h := NewSettingsHandler(cfg, l, scanner.New(1, []string{root}), notifier.NewTelegram("", ""), nil, nil)
+
+	cases := map[string]string{
+		`{"scan_interval_sec":5}`:                     "invalid_interval",
+		`{"worker_count":99}`:                         "invalid_worker_count",
+		`{"watch_paths":["/definitely/missing/dir"]}`: "invalid_watch_path",
+		`{"allowed_origins":["*"]}`:                   "invalid_origin",
+		`{"exclude_globs":["[unclosed"]}`:             "invalid_exclude_glob",
+		`not json`:                                    middleware.CodeBadRequest,
+	}
+	for body, want := range cases {
+		rec := httptest.NewRecorder()
+		h.UpdateSettings(rec, adminRequest(t, cfg, http.MethodPost, "/api/v1/settings", strings.NewReader(body)))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", body, rec.Code)
+			continue
+		}
+		var got middleware.ErrorBody
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+			t.Fatalf("%s: decode: %v", body, err)
+		}
+		if got.Code != want {
+			t.Errorf("%s: code = %q, want %q", body, got.Code, want)
+		}
+	}
+}

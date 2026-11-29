@@ -48,11 +48,69 @@ func Recover(logger *log.Logger, next http.Handler) http.Handler {
 	})
 }
 
-// WriteError menulis respons error JSON {"error": msg} dengan
-// Content-Type application/json. Dipakai seluruh API agar format error
-// seragam (http.Error selalu mengirim text/plain).
+// Kode error stabil yang dikirim di field "code". Pesan "error" ditujukan
+// untuk log dan diagnostik (bahasa Inggris); klien memakai "code" untuk
+// menampilkan pesan dalam bahasanya sendiri.
+const (
+	CodeBadRequest       = "bad_request"
+	CodeUnauthorized     = "unauthorized"
+	CodeForbidden        = "forbidden"
+	CodeNotFound         = "not_found"
+	CodeMethodNotAllowed = "method_not_allowed"
+	CodeConflict         = "conflict"
+	CodeRateLimited      = "rate_limited"
+	CodeInternal         = "internal"
+	CodeUnavailable      = "unavailable"
+	CodeUpstream         = "upstream_failed"
+)
+
+// DefaultCode memetakan status HTTP ke kode error generik.
+func DefaultCode(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return CodeBadRequest
+	case http.StatusUnauthorized:
+		return CodeUnauthorized
+	case http.StatusForbidden:
+		return CodeForbidden
+	case http.StatusNotFound:
+		return CodeNotFound
+	case http.StatusMethodNotAllowed:
+		return CodeMethodNotAllowed
+	case http.StatusConflict:
+		return CodeConflict
+	case http.StatusTooManyRequests:
+		return CodeRateLimited
+	case http.StatusServiceUnavailable:
+		return CodeUnavailable
+	case http.StatusBadGateway:
+		return CodeUpstream
+	default:
+		return CodeInternal
+	}
+}
+
+// ErrorBody adalah bentuk seluruh respons error API.
+type ErrorBody struct {
+	Error string `json:"error"`
+	Code  string `json:"code"`
+}
+
+// WriteError menulis respons error JSON dengan kode generik sesuai status.
+// http.Error tidak dipakai karena selalu mengirim text/plain.
 func WriteError(w http.ResponseWriter, status int, msg string) {
+	WriteErrorCode(w, status, DefaultCode(status), msg)
+}
+
+// WriteErrorCode menulis respons error JSON dengan kode spesifik.
+func WriteErrorCode(w http.ResponseWriter, status int, code, msg string) {
+	WriteErrorBody(w, status, ErrorBody{Error: msg, Code: code})
+}
+
+// WriteErrorBody menulis body error apa adanya; dipakai bila respons
+// membawa field tambahan di samping ErrorBody.
+func WriteErrorBody(w http.ResponseWriter, status int, body interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	_ = json.NewEncoder(w).Encode(body)
 }
