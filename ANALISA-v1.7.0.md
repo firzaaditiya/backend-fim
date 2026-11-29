@@ -124,7 +124,10 @@ hanya temuan yang dirinci di instruksi yang bisa diverifikasi langsung.
 - Perbaikan: kandidat rename `fim` / `X-FIM-*` di rilis yang secara
   eksplisit memuat perubahan protokol (penerima webhook diperbarui
   bersamaan, sesi dipaksa login ulang).
-- Status: **ditunda** sesuai aturan; dicatat sebagai kandidat.
+- Status: **dikerjakan** (disetujui). Token baru ber-issuer `fim`; token
+  `fim-ipl` tetap diterima sampai kedaluwarsa (maks. 24 jam), sehingga
+  tidak ada logout paksa. Webhook mengirim `X-FIM-*` beserta salinan
+  `X-FIM-IPL-*` bernilai sama selama transisi. Keduanya dihapus di v1.8.0.
 
 Pemeriksaan lain yang lolos tanpa temuan: JWT hanya dari cookie HttpOnly,
 HS256 dikunci (`auth.go:97-105`), epoch sesi + denylist jti; rate limit
@@ -310,10 +313,21 @@ halaman di-lazy-load; axios timeout 30 detik.
 | Uji start/stop binary | `SIGTERM` → shutdown berurutan, exit 0 |
 | `npm run build`, `npm run lint` | lolos |
 
-## 5. Butuh keputusan
+## 5. Tambahan setelah persetujuan
 
-1. **B-07** — kapan rename issuer JWT dan header webhook `X-FIM-IPL-*`
-   (perubahan protokol).
-2. **D-01** — migrasi VPS dari unit `fim-ipl` ke `fim` (user, path, unit)
-   dilakukan manual di luar repo.
-3. **F-05** — refactor jam dasbor (struktur komponen, bukan tampilan).
+| ID | Perubahan |
+| --- | --- |
+| B-07 | Issuer `fim` + header `X-FIM-*` dengan kompatibilitas mundur |
+| B-19 | Respons error API membawa `code` stabil; frontend memetakannya ke pesan yang bisa ditindaklanjuti |
+| B-20 | `config.json` tidak lagi menyimpan JWT secret acak yang tidak terpakai bila `FIM_JWT_SECRET` di-set |
+| D-02 | `deploy/install.sh` (instal/upgrade idempoten) dan `deploy/migrate-from-fim-ipl.sh` (dry run bawaan, cadangan sebelum memindah) |
+| D-03 | `scripts/dev.sh` / `scripts/dev.ps1`: backend lokal satu perintah di `.run/` |
+| F-07 | Proxy dev Vite meneruskan `Host` asli; sebelumnya setiap POST dari dev server ditolak 403 oleh pemeriksaan same-origin |
+| F-08 | Perbaikan UI dari `KRITIK-UI-UX.md` (lihat status di dokumen itu); tema dan tata letak tidak berubah |
+
+## 6. Sisa keputusan
+
+1. Migrasi VPS dijalankan oleh operator dengan
+   `deploy/migrate-from-fim-ipl.sh --apply` lalu `deploy/install.sh`.
+2. U-04 (ukuran huruf) dan U-08 (tata letak kartu di ponsel) tidak
+   dikerjakan karena mengubah tampilan.

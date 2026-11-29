@@ -81,7 +81,25 @@ Keputusan desain yang tetap:
 
 ## Menjalankan lokal
 
-Linux/macOS:
+Cara tercepat — satu perintah, semua data di `.run/` (di-ignore Git):
+
+```bash
+scripts/dev.sh                     # Linux/macOS
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1   # Windows
+```
+
+Skrip membuat situs contoh di `.run/www` (watch path), `config.json`
+dev (`cookie_secure: false`, interval 30 detik), lalu menjalankan
+`go run ./cmd/server` di `127.0.0.1:8080`. Ubah berkas di `.run/www`
+untuk memicu deteksi. Hapus `.run/` untuk mulai dari awal.
+
+Lalu jalankan dasbor dari repository frontend (`npm ci && npm run dev`)
+dan buka `http://localhost:3000`.
+
+Menjalankan manual tanpa skrip:
 
 ```bash
 cp data/config.example.json data/config.json
@@ -92,23 +110,10 @@ export FIM_SERVER_PORT=127.0.0.1:8080
 go run ./cmd/server
 ```
 
-Windows PowerShell:
-
-```powershell
-Copy-Item data/config.example.json data/config.json
-$env:FIM_CONFIG_PATH = (Resolve-Path data/config.json).Path
-$bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-$env:FIM_JWT_SECRET = -join ($bytes | ForEach-Object { $_.ToString('x2') })
-$env:FIM_COOKIE_SECURE = '0'
-$env:FIM_SERVER_PORT = '127.0.0.1:8080'
-go run ./cmd/server
-```
-
 Periksa: `curl http://127.0.0.1:8080/api/v1/healthz`.
 
-`data/config.json` dan `data/*.db` ada di `.gitignore`; jangan pernah
-di-commit.
+`data/config.json`, `data/*.db`, dan `.run/` ada di `.gitignore`; jangan
+pernah di-commit.
 
 ## Setup awal
 
@@ -185,8 +190,9 @@ dari dasbor dengan flag mati.
 
 ## API
 
-Base URL `/api/v1`. Semua respons, termasuk error, berupa JSON
-(`{"error": "..."}`). Rate limit 60 request/menit per IP (burst 60);
+Base URL `/api/v1`. Semua respons berupa JSON. Error selalu berbentuk
+`{"error": "<pesan diagnostik>", "code": "<kode stabil>"}`; klien memakai
+`code` untuk pesan dalam bahasanya sendiri (lihat tabel kode di bawah). Rate limit 60 request/menit per IP (burst 60);
 login dan setup punya limiter terpisah 10/menit; SSE tidak dihitung. Body
 request dibatasi 1 MB. Mutasi dengan header `Origin` yang bukan host
 request dan tidak ada di `allowed_origins` ditolak 403.
@@ -223,6 +229,33 @@ request dan tidak ada di `allowed_origins` ditolak 403.
 
 27 path. Auditor yang memanggil endpoint Super Admin menerima 403.
 
+Kode error generik mengikuti status: `bad_request`, `unauthorized`,
+`forbidden`, `not_found`, `method_not_allowed`, `conflict`,
+`rate_limited`, `internal`, `unavailable`, `upstream_failed`. Kode
+spesifik:
+
+| Kode | Status | Arti |
+| --- | --- | --- |
+| `login_rate_limited` | 429 | Limiter login/setup (lihat header `Retry-After`) |
+| `origin_forbidden` | 403 | Header `Origin` bukan host request dan tidak ada di `allowed_origins` |
+| `read_only` | 403 | Auditor memanggil endpoint mutasi |
+| `invalid_credentials` | 401 | Username/password salah |
+| `invalid_credentials_format` | 400 | Username kosong atau password di luar 8–72 karakter |
+| `already_configured` | 403 | Super Admin sudah ada (`/setup`) |
+| `username_taken` | 409 | Username auditor sama dengan admin |
+| `invalid_interval`, `invalid_worker_count`, `invalid_watch_path`, `invalid_exclude_glob`, `invalid_origin`, `invalid_webhook_url` | 400 | Validasi `POST /settings` |
+| `telegram_env_managed` | 400 | Kredensial Telegram berasal dari `fim.env` |
+| `save_failed` | 500 | `config.json` gagal ditulis |
+| `monitoring_running`, `monitoring_not_running`, `baseline_missing`, `scan_busy` | 409 | Status monitoring/scan tidak sesuai |
+| `no_files` | 400 | Watch path kosong saat membuat baseline |
+| `files_quarantined` | 409 | Rebuild baseline ditolak; body memuat `quarantined_files` |
+| `reason_required`, `file_path_required` | 400 | Field wajib kosong |
+| `outside_watch_paths` | 403 | Pelepasan berkas di luar watch path |
+| `not_quarantined` | 409 | Berkas tidak sedang dikarantina |
+| `telegram_not_configured` / `telegram_failed` | 400 / 502 | Uji Telegram |
+| `backup_no_channel` / `backup_failed` | 500 | Backup manual |
+| `too_many_streams` | 429 | Batas stream SSE |
+
 ## Ledger dan verifikasi
 
 Setiap blok memuat `prev_block_hash` dan `block_hash`. Verifikasi
@@ -241,9 +274,9 @@ go build -o fim-verify ./cmd/verify
 # exit 0 = utuh, 1 = rusak/kosong, 2 = pemakaian salah atau file tak terbaca
 ```
 
-Webhook backup mengirim header `X-FIM-IPL-File`, dan bila
-`FIM_WEBHOOK_SECRET` di-set, `X-FIM-IPL-Timestamp` serta
-`X-FIM-IPL-Signature: sha256=<HMAC(secret, timestamp + "." + body)>`.
+Webhook backup mengirim header `X-FIM-File`, dan bila
+`FIM_WEBHOOK_SECRET` di-set, `X-FIM-Timestamp` serta
+`X-FIM-Signature: sha256=<HMAC(secret, timestamp + "." + body)>`.
 Penerima sebaiknya menolak timestamp lebih tua dari 5 menit.
 
 ## Deployment (systemd)
@@ -255,47 +288,54 @@ Berkas di `deploy/`:
   `IOSchedulingClass=idle`.
 - `fim.service.d/override.conf` — `FIM_COOKIE_SECURE=1`.
 - `fim.env.example` — contoh `/etc/fim/fim.env`.
+- `install.sh` — instalasi/upgrade otomatis.
+- `migrate-from-fim-ipl.sh` — migrasi host v1.6.0.
+
+### Instalasi baru
 
 ```bash
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin fim
-sudo install -d -o fim -g fim -m 0700 /opt/fim/data
-sudo install -d -o root -g root -m 0700 /etc/fim
-sudo install -o root -g root -m 0600 deploy/fim.env.example /etc/fim/fim.env
-sudoedit /etc/fim/fim.env                      # isi secret sungguhan
-sudo install -o fim -g fim -m 0600 data/config.example.json /opt/fim/data/config.json
-sudo install -o root -g root -m 0644 deploy/fim.service /etc/systemd/system/fim.service
-sudo install -d /etc/systemd/system/fim.service.d
-sudo install -o root -g root -m 0644 deploy/fim.service.d/override.conf /etc/systemd/system/fim.service.d/override.conf
-CGO_ENABLED=0 go build -trimpath -o fim ./cmd/server
-sudo install -o root -g root -m 0755 fim /opt/fim/fim
-sudo systemctl daemon-reload
-sudo systemctl enable --now fim
+git clone https://github.com/firzaaditiya/backend-fim.git
+cd backend-fim
+sudo FIM_WATCH_PATH=/var/www/html FIM_WEB_GROUP=www-data deploy/install.sh
 ```
 
-Sesuaikan `ReadWritePaths` dan `SupplementaryGroups` dengan watch path dan
-grup user web (Ubuntu + WordPress: `/var/www/html`, `www-data`). Tanpa
-keduanya, karantina gagal dengan "read-only file system".
+`install.sh` membangun binary (butuh Go; atau set `FIM_BINARY` ke binary
+siap pakai), membuat user `fim`, `/opt/fim/data`, `/etc/fim/fim.env`
+(secret JWT acak; password Super Admin ditanyakan atau dari
+`FIM_ADMIN_PASSWORD`), `config.json` untuk watch path tersebut, memasang
+unit + drop-in dengan `ReadWritePaths`/`SupplementaryGroups` yang sesuai,
+lalu menunggu `/api/v1/healthz`. Skrip aman dijalankan ulang untuk
+upgrade: `fim.env`, `config.json`, dan database tidak pernah ditimpa.
 
-### Migrasi dari unit `fim-ipl` (≤ v1.6.0)
+Langkah setelahnya: login di dasbor, **Initialize baseline**, lalu
+**Start monitoring**. Untuk notifikasi, isi `FIM_TELEGRAM_TOKEN` dan
+`FIM_TELEGRAM_CHAT_ID` di `/etc/fim/fim.env`, lalu
+`sudo systemctl restart fim`.
 
-Nama unit, user, dan path berubah di v1.7.0. Database dan config dipakai
-apa adanya.
+Tanpa `ReadWritePaths` untuk watch path dan `SupplementaryGroups` berisi
+grup user web, karantina gagal dengan "read-only file system".
+
+### Migrasi dari unit `fim-ipl` (v1.6.0)
+
+Nama unit, user, dan path berubah di v1.7.0; ledger, baseline, sesi, dan
+pengaturan dibawa apa adanya.
 
 ```bash
-sudo systemctl disable --now fim-ipl
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin fim
-sudo mv /opt/fim-ipl /opt/fim
-sudo mv /opt/fim/fim-ipl /opt/fim/fim          # lalu ganti dengan binary v1.7.0
-sudo chown -R fim:fim /opt/fim/data
-sudo mv /etc/fim-ipl /etc/fim
-sudo rm -r /etc/systemd/system/fim-ipl.service /etc/systemd/system/fim-ipl.service.d
-# pasang fim.service dan override.conf seperti di atas, lalu:
-sudo systemctl daemon-reload
-sudo systemctl enable --now fim
+sudo deploy/migrate-from-fim-ipl.sh           # dry run: tampilkan rencana
+sudo deploy/migrate-from-fim-ipl.sh --apply   # jalankan
+sudo deploy/install.sh                         # pasang binary + unit v1.7.0
 ```
 
-Bila `config.json` menyimpan `db_path` absolut ke `/opt/fim-ipl/...`,
-perbarui path tersebut sebelum start.
+Skrip migrasi menghentikan `fim-ipl`, mencadangkan database, config,
+`fim.env`, dan unit lama ke `/root/fim-migration-<waktu>/`, memindahkan
+`/opt/fim-ipl` → `/opt/fim` dan `/etc/fim-ipl` → `/etc/fim`, menulis ulang
+path absolut di `config.json`, dan memindahkan direktori drop-in apa
+adanya. Unit lama disimpan sebagai `fim-ipl.service.v160` untuk
+dibandingkan (`diff`) dengan unit baru bila sebelumnya diubah manual.
+
+Bila `fim.env` lama tidak memuat `FIM_ADMIN_PASSWORD` (admin dibuat lewat
+halaman login), matikan `FIM_REQUIRE_EXTERNAL_SECRETS` di drop-in atau
+pindahkan password admin ke `fim.env`; lihat bagian Environment.
 
 ### Reverse proxy
 
@@ -357,14 +397,16 @@ deteksi dan karantina end-to-end.
   yang sedang dikirim saat daemon berhenti bisa hilang.
 - Di Windows, karantina hanya menyetel atribut ReadOnly.
 
-## Kandidat perubahan protokol
+## Kompatibilitas dengan v1.6.0
 
-Nilai berikut masih memakai nama lama karena mengubahnya memutus klien yang
-ada; diganti di rilis yang memuat perubahan protokol:
-
-- Issuer JWT `fim-ipl` — mengganti membatalkan semua sesi aktif.
-- Header webhook `X-FIM-IPL-File`, `X-FIM-IPL-Timestamp`,
-  `X-FIM-IPL-Signature` — penerima webhook harus diperbarui bersamaan.
+- **Issuer JWT** berubah dari `fim-ipl` menjadi `fim`. Token lama tetap
+  diterima sampai kedaluwarsa (maks. 24 jam), sehingga upgrade tidak
+  memaksa login ulang.
+- **Header webhook** berubah menjadi `X-FIM-File`, `X-FIM-Timestamp`,
+  `X-FIM-Signature`. Salinan `X-FIM-IPL-*` dengan nilai sama masih
+  dikirim selama masa transisi; perbarui penerima ke nama baru.
+- Penerimaan issuer lama dan salinan header lama dijadwalkan dihapus di
+  v1.8.0.
 
 ## Lisensi
 
