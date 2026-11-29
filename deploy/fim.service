@@ -1,0 +1,74 @@
+[Unit]
+Description=FIM File Integrity Monitoring Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fim
+Group=fim
+WorkingDirectory=/opt/fim
+Environment=FIM_CONFIG_PATH=/opt/fim/data/config.json
+EnvironmentFile=-/etc/fim/fim.env
+Environment=FIM_STRICT_SECRETS=1
+# FIM_REQUIRE_EXTERNAL_SECRETS=1: JWT secret, password admin, dan
+# kredensial Telegram wajib berasal dari environment (fim.env). Telegram
+# yang dikelola env tidak bisa diubah lewat Settings API (UpdateSettings
+# menolaknya). Hash bcrypt auditor di config.json tetap diizinkan karena
+# auditor dibuat saat runtime lewat API dan user daemon tidak bisa menulis
+# fim.env (root:root 0600). Untuk mengelola Telegram dari dasbor, matikan
+# flag ini dan terima config.json (0600, milik user fim) sebagai sumber
+# kebenaran runtime untuk Telegram.
+Environment=FIM_REQUIRE_EXTERNAL_SECRETS=1
+Environment=FIM_REQUIRE_LOCAL_API=1
+Environment=FIM_SERVER_PORT=127.0.0.1:8080
+# FIM_COOKIE_SECURE diatur di fim.service.d/override.conf.
+UMask=0077
+ExecStart=/opt/fim/fim
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+# Karantina (chmod) pada file milik user web membutuhkan CAP_FOWNER, dan
+# ProtectSystem=strict me-mount seluruh filesystem read-only kecuali
+# ReadWritePaths. Tanpa ReadWritePaths untuk watch path, karantina gagal
+# dengan "read-only file system". Sesuaikan SupplementaryGroups dengan grup
+# user web server (Ubuntu + WordPress: www-data) dan tambahkan setiap
+# watch path ke ReadWritePaths. Direktori watch path tetap 755 sehingga
+# daemon tidak bisa membuat/menghapus file di sana — hanya chmod yang
+# diizinkan capability.
+ReadWritePaths=/opt/fim/data /var/www/html
+SupplementaryGroups=www-data
+# Batas sumber daya. RSS daemon terukur ~18 MB saat memindai 3.901 berkas
+# (HeapAlloc Go ~2 MB), jadi MemoryMax=256M memberi ruang ~14x dan tetap
+# menjadi batas nyata. Nice=10 + CPUWeight=10 membuat scheduler
+# mendahulukan PHP-FPM bila CPU diperebutkan; IOSchedulingClass=idle
+# membuat I/O scan mengalah pada I/O web. Bila daemon mati karena OOM
+# (exit 137 / "memory cgroup out of memory" di journal), naikkan MemoryMax
+# setelah mengukur ulang — jangan menghapus batasnya.
+MemoryMax=256M
+CPUWeight=10
+Nice=10
+IOSchedulingClass=idle
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=CAP_FOWNER
+AmbientCapabilities=CAP_FOWNER
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
