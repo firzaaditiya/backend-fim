@@ -38,15 +38,8 @@ func NewAuthHandler(cfg *config.Config, l *ledger.Ledger) *AuthHandler {
 }
 
 // parseClaims memvalidasi cookie sesi termasuk denylist logout (jti).
-// Ledger boleh nil pada pengujian yang tidak memakai pencabutan token.
 func (h *AuthHandler) parseClaims(r *http.Request) (*middleware.Claims, bool) {
-	snap := h.cfg.Snapshot()
-	return middleware.ParseClaimsWithRevocation(r, snap.JWTSecret, snap.SessionEpoch, func(jti string) bool {
-		if h.ledger == nil {
-			return false
-		}
-		return h.ledger.IsTokenRevoked(jti)
-	})
+	return parseSession(r, h.cfg, h.ledger)
 }
 
 // truncateLogValue membatasi panjang nilai yang ditulis ke log agar satu

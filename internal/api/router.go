@@ -154,12 +154,7 @@ func NewRouter(
 		// Epoch dibaca per-request (bukan sekali saat router dibuat) karena
 		// perubahan kredensial menaikkan epoch saat runtime. Token yang
 		// sudah logout (jti di denylist ledger) juga ditolak di sini.
-		claims, ok := middleware.ParseClaimsWithRevocation(r, jwtSecret, cfg.GetSessionEpoch(), func(jti string) bool {
-			if l == nil {
-				return false
-			}
-			return l.IsTokenRevoked(jti)
-		})
+		claims, ok := middleware.ParseClaimsWithRevocation(r, jwtSecret, cfg.GetSessionEpoch(), l.IsTokenRevoked)
 		if !ok {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return

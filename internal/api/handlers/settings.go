@@ -57,12 +57,7 @@ func (h *SettingsHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 	// notifikasi (chat ID Telegram) dan URL webhook backup bukan kebutuhan
 	// Auditor, jadi disembunyikan dari respons role tersebut.
 	isAuditor := true
-	if claims, ok := middleware.ParseClaimsWithRevocation(r, snap.JWTSecret, snap.SessionEpoch, func(jti string) bool {
-		if h.ledger == nil {
-			return false
-		}
-		return h.ledger.IsTokenRevoked(jti)
-	}); ok {
+	if claims, ok := parseSession(r, h.cfg, h.ledger); ok {
 		isAuditor = claims.Role == middleware.RoleAuditor
 	}
 	telegramChatID := snap.TelegramChatID

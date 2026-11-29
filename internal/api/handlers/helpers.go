@@ -221,6 +221,13 @@ func publishState(hub *realtime.Hub, sc *scanner.Scanner, reason string) {
 // Audit trail aksi administratif (T-03, v1.6.0)
 // ---------------------------------------------------------------------------
 
+// parseSession memvalidasi cookie sesi terhadap secret dan epoch saat ini,
+// termasuk denylist logout. l boleh nil (tanpa pencabutan token).
+func parseSession(r *http.Request, cfg *config.Config, l *ledger.Ledger) (*middleware.Claims, bool) {
+	snap := cfg.Snapshot()
+	return middleware.ParseClaimsWithRevocation(r, snap.JWTSecret, snap.SessionEpoch, l.IsTokenRevoked)
+}
+
 // actorFromRequest membangun string pelaku dari klaim JWT di cookie sesi:
 // "username (Peran) dari IP". Peran ditulis dengan label tampilan agar
 // mudah dibaca di Audit Trail ("Super Admin", bukan "super_admin").
@@ -231,13 +238,7 @@ func actorFromRequest(r *http.Request, cfg *config.Config, l *ledger.Ledger) str
 	if cfg == nil {
 		return "(tidak dikenal)"
 	}
-	snap := cfg.Snapshot()
-	claims, ok := middleware.ParseClaimsWithRevocation(r, snap.JWTSecret, snap.SessionEpoch, func(jti string) bool {
-		if l == nil {
-			return false
-		}
-		return l.IsTokenRevoked(jti)
-	})
+	claims, ok := parseSession(r, cfg, l)
 	if !ok {
 		return "(tidak dikenal)"
 	}

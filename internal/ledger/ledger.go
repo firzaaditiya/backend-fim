@@ -502,8 +502,11 @@ func (l *Ledger) RevokeToken(jti string, expiresAt time.Time) error {
 // IsTokenRevoked melaporkan apakah jti pernah dicabut dan tokennya belum
 // kedaluwarsa. Entri kedaluwarsa dianggap tidak dicabut (tokennya sudah
 // mati sendiri) dan dibiarkan untuk dibersihkan RevokeToken berikutnya.
+//
+// Aman dipanggil pada *Ledger nil (mis. handler tanpa ledger di pengujian):
+// hasilnya false.
 func (l *Ledger) IsTokenRevoked(jti string) bool {
-	if jti == "" {
+	if l == nil || jti == "" {
 		return false
 	}
 	revoked := false
