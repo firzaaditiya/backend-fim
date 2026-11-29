@@ -155,7 +155,10 @@ func Load(path string) (*Config, error) {
 			instance.AuditorPassword = hashed
 			changed = true
 		}
-		if instance.JWTSecret == "" {
+		// Secret acak hanya dibuat bila environment tidak menyediakannya;
+		// kalau tidak, config.json menyimpan secret usang yang tidak pernah
+		// dipakai (sama dengan initFreshConfig).
+		if instance.JWTSecret == "" && os.Getenv("FIM_JWT_SECRET") == "" {
 			secret, secretErr := generateRandomSecret()
 			if secretErr != nil {
 				err = secretErr
