@@ -205,7 +205,21 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	// Nilai lama disimpan agar gagal persist bisa di-rollback: tanpa ini,
+	// API melaporkan gagal sementara nilai baru tetap berlaku di memori
+	// sampai restart (pola yang sama dengan SetupPassword).
+	var prev config.Config
 	h.cfg.Update(func(c *config.Config) {
+		prev = config.Config{
+			WatchPaths:       c.WatchPaths,
+			ExcludeGlobs:     c.ExcludeGlobs,
+			ScanIntervalSec:  c.ScanIntervalSec,
+			WorkerCount:      c.WorkerCount,
+			TelegramToken:    c.TelegramToken,
+			TelegramChatID:   c.TelegramChatID,
+			BackupWebhookURL: c.BackupWebhookURL,
+			AllowedOrigins:   c.AllowedOrigins,
+		}
 		if len(watchPaths) > 0 {
 			c.WatchPaths = watchPaths
 		}
@@ -247,6 +261,16 @@ func (h *SettingsHandler) UpdateSettings(w http.ResponseWriter, r *http.Request)
 	})
 
 	if err := h.cfg.Persist(); err != nil {
+		h.cfg.Update(func(c *config.Config) {
+			c.WatchPaths = prev.WatchPaths
+			c.ExcludeGlobs = prev.ExcludeGlobs
+			c.ScanIntervalSec = prev.ScanIntervalSec
+			c.WorkerCount = prev.WorkerCount
+			c.TelegramToken = prev.TelegramToken
+			c.TelegramChatID = prev.TelegramChatID
+			c.BackupWebhookURL = prev.BackupWebhookURL
+			c.AllowedOrigins = prev.AllowedOrigins
+		})
 		log.Printf("[Settings] Failed to persist config: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save settings"})
 		return
@@ -299,6 +323,7 @@ func (h *SettingsHandler) StartMonitoring(w http.ResponseWriter, r *http.Request
 	// agar status di disk tidak berbohong.
 	h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = true })
 	if err := h.cfg.Persist(); err != nil {
+		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save monitoring state"})
 		return
@@ -335,6 +360,7 @@ func (h *SettingsHandler) StopMonitoring(w http.ResponseWriter, r *http.Request)
 	// auto-resume di main.go bekerja.
 	h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
 	if err := h.cfg.Persist(); err != nil {
+		h.cfg.Update(func(c *config.Config) { c.MonitoringEnabled = true })
 		log.Printf("[Settings] Failed to persist monitoring state: %v", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save monitoring state"})
 		return
