@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -62,7 +63,10 @@ type Manager struct {
 	// backup terjadwal, dan backup anomali kritis dapat berjalan bersamaan dan
 	// mengirim dokumen ganda.
 	runMu sync.Mutex
-	wg    sync.WaitGroup
+	// wg menunggu goroutine scheduler; runs menunggu RunOnce yang sedang
+	// berjalan (dari scheduler, tombol manual, atau anomali kritis).
+	wg   sync.WaitGroup
+	runs sync.WaitGroup
 }
 
 // NewManager membuat Manager baru.
@@ -199,10 +203,10 @@ func (m *Manager) Stop() {
 	m.mu.Unlock()
 
 	m.wg.Wait()
-
-	// Tunggu RunOnce yang mungkin dipicu manual/goroutine anomali kritis.
-	m.runMu.Lock()
-	m.runMu.Unlock()
+	// RunOnce yang sedang berjalan didaftarkan di bawah m.mu bersama
+	// pemeriksaan closed, sehingga setelah closed = true tidak ada run baru
+	// yang bisa ditambahkan sebelum Wait ini.
+	m.runs.Wait()
 }
 
 // UpdateWebhook memperbarui URL webhook secara thread-safe.
@@ -222,20 +226,25 @@ func (m *Manager) LastRunAt() time.Time {
 // RunOnce mengeksekusi satu siklus backup. label dipakai sebagai identifier
 // pada nama file & log (mis. "scheduled", "manual", "critical-anomaly").
 func (m *Manager) RunOnce(label string) error {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return errors.New("backup manager already stopped")
+	}
+	m.runs.Add(1)
+	m.mu.Unlock()
+	defer m.runs.Done()
+
 	m.runMu.Lock()
 	defer m.runMu.Unlock()
 
 	m.mu.RLock()
-	closed := m.closed
 	webhook := m.webhookURL
 	m.mu.RUnlock()
-	if closed {
-		return fmt.Errorf("backup manager already stopped")
-	}
 
 	telegramConfigured := m.telegram != nil && m.telegram.IsConfigured()
 	if !telegramConfigured && webhook == "" {
-		return fmt.Errorf("no backup channel configured")
+		return errors.New("no backup channel configured")
 	}
 
 	exp, err := m.ledger.ExportAll(true)
