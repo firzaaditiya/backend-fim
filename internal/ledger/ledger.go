@@ -702,36 +702,51 @@ func (l *Ledger) QuarantinedFiles() ([]QuarantinedFile, error) {
 	return out, nil
 }
 
+// forEachBlockNewestFirst memanggil fn untuk setiap blok, dari yang
+// terbaru; fn mengembalikan false untuk berhenti. Blok yang tidak bisa
+// di-decode dilewati di sini — kerusakan seperti itu dilaporkan oleh
+// VerifyChain, bukan oleh query tampilan.
+func forEachBlockNewestFirst(tx *bolt.Tx, fn func(models.Block) bool) {
+	b := tx.Bucket(bucketBlocks)
+	if b == nil {
+		return
+	}
+	cursor := b.Cursor()
+	for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
+		var block models.Block
+		if err := json.Unmarshal(v, &block); err != nil {
+			continue
+		}
+		if !fn(block) {
+			return
+		}
+	}
+}
+
+// stillQuarantined melaporkan apakah blok TERAKHIR sebuah path berarti
+// berkasnya masih dikarantina.
+func stillQuarantined(block models.Block) bool {
+	return block.Quarantined && block.Action != models.ActionDeleted
+}
+
 // GetCurrentlyQuarantinedPaths mengembalikan path yang status TERAKHIR-nya
 // masih dikarantina. Dipakai scanner untuk tidak melaporkan file yang sengaja
 // dibuat tidak terbaca oleh karantina sebagai anomali baru setiap siklus.
 func (l *Ledger) GetCurrentlyQuarantinedPaths() (map[string]bool, error) {
-	seen := make(map[string]struct{})
 	out := make(map[string]bool)
-
 	err := l.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucketBlocks)
-		if b == nil {
-			return nil
-		}
-
-		cursor := b.Cursor()
-		for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
-			var block models.Block
-			if err := json.Unmarshal(v, &block); err != nil {
-				continue
+		seen := make(map[string]struct{})
+		forEachBlockNewestFirst(tx, func(block models.Block) bool {
+			if _, ok := seen[block.FilePath]; !ok {
+				seen[block.FilePath] = struct{}{}
+				if stillQuarantined(block) {
+					out[block.FilePath] = true
+				}
 			}
-			if _, ok := seen[block.FilePath]; ok {
-				continue
-			}
-			seen[block.FilePath] = struct{}{}
-			if block.Quarantined && block.Action != models.ActionDeleted {
-				out[block.FilePath] = true
-			}
-		}
+			return true
+		})
 		return nil
 	})
-
 	return out, err
 }
 
@@ -748,7 +763,7 @@ type DashboardCounts struct {
 // GetDashboardCounts menghitung baseline, total blok, anomali, dan file yang
 // masih dikarantina dalam satu transaksi.
 //
-// Definisi resmi angka dashboard (satu-satunya yang dipakai naskah):
+// Definisi angka dashboard (satu-satunya sumber untuk API dan UI):
 //   - Anomalies = seluruh blok kecuali RELEASED (termasuk UNREADABLE dan
 //     MODE_CHANGED), kumulatif sejak awal ledger.
 //   - TotalBlocks = seluruh blok, termasuk RELEASED.
@@ -765,32 +780,23 @@ func (l *Ledger) GetDashboardCounts() (DashboardCounts, error) {
 			counts.TotalFiles = countKeys(b)
 		}
 
-		b := tx.Bucket(bucketBlocks)
-		if b == nil {
-			return nil
+		if b := tx.Bucket(bucketBlocks); b != nil {
+			counts.TotalBlocks = countKeys(b)
 		}
-		counts.TotalBlocks = countKeys(b)
 
 		seen := make(map[string]struct{})
-		cursor := b.Cursor()
-		for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
-			var block models.Block
-			if err := json.Unmarshal(v, &block); err != nil {
-				continue
-			}
-
+		forEachBlockNewestFirst(tx, func(block models.Block) bool {
 			if models.IsAnomalyAction(block.Action) {
 				counts.Anomalies++
 			}
-
-			if _, ok := seen[block.FilePath]; ok {
-				continue
+			if _, ok := seen[block.FilePath]; !ok {
+				seen[block.FilePath] = struct{}{}
+				if stillQuarantined(block) {
+					counts.QuarantinedFiles++
+				}
 			}
-			seen[block.FilePath] = struct{}{}
-			if block.Quarantined && block.Action != models.ActionDeleted {
-				counts.QuarantinedFiles++
-			}
-		}
+			return true
+		})
 		return nil
 	})
 
@@ -800,28 +806,16 @@ func (l *Ledger) GetDashboardCounts() (DashboardCounts, error) {
 // IsCurrentlyQuarantined memeriksa status karantina terakhir untuk satu path.
 func (l *Ledger) IsCurrentlyQuarantined(path string) (bool, error) {
 	var result bool
-
 	err := l.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(bucketBlocks)
-		if b == nil {
-			return nil
-		}
-
-		cursor := b.Cursor()
-		for k, v := cursor.Last(); k != nil; k, v = cursor.Prev() {
-			var block models.Block
-			if err := json.Unmarshal(v, &block); err != nil {
-				continue
-			}
+		forEachBlockNewestFirst(tx, func(block models.Block) bool {
 			if block.FilePath != path {
-				continue
+				return true
 			}
-			result = block.Quarantined && block.Action != models.ActionDeleted
-			return nil
-		}
+			result = stillQuarantined(block)
+			return false
+		})
 		return nil
 	})
-
 	return result, err
 }
 
