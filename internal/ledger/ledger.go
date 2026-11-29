@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/firzaaditiya/backend-fim/internal/models"
 	bolt "go.etcd.io/bbolt"
+	berrors "go.etcd.io/bbolt/errors"
 )
 
 var (
@@ -92,7 +94,7 @@ func (l *Ledger) Close() error {
 
 func (l *Ledger) SaveBaseline(records []models.FileRecord) error {
 	return l.db.Update(func(tx *bolt.Tx) error {
-		if err := tx.DeleteBucket(bucketBaseline); err != nil && err != bolt.ErrBucketNotFound {
+		if err := tx.DeleteBucket(bucketBaseline); err != nil && !errors.Is(err, berrors.ErrBucketNotFound) {
 			return err
 		}
 		b, err := tx.CreateBucket(bucketBaseline)
