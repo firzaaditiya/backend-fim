@@ -35,15 +35,15 @@ func TestFormatCaptionIncludesHeadAnchor(t *testing.T) {
 		Verify:      ledger.VerifyResult{Valid: true},
 	}
 
-	caption := formatCaption("manual", "fim-ipl-ledger-manual-1.json", exp)
+	caption := formatCaption("manual", "fim-ledger-manual-1.json", exp)
 
 	for _, want := range []string{
-		"💾 <b>FIM-IPL · Backup Ledger</b>",
+		"💾 <b>FIM · Backup Ledger</b>",
 		"<b>Jenis:</b> manual",
 		"<b>Total blok:</b> 12",
 		"<b>Verifikasi:</b> UTUH",
 		"<b>Head hash:</b> <code>" + strings.Repeat("f", 64) + "</code>",
-		"fim-ipl-ledger-manual-1.json",
+		"fim-ledger-manual-1.json",
 	} {
 		if !strings.Contains(caption, want) {
 			t.Fatalf("caption missing %q:\n%s", want, caption)

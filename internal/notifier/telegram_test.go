@@ -31,7 +31,7 @@ func TestFormatAlertMessageHTMLAndSanitized(t *testing.T) {
 	msg := formatAlertMessage(block)
 
 	for _, want := range []string{
-		"🛡️ <b>FIM-IPL · Perubahan File Terdeteksi</b>",
+		"🛡️ <b>FIM · Perubahan File Terdeteksi</b>",
 		"<code>BLK-000001</code>",
 		"<b>MODIFIED</b> · isi file berubah",
 		"C:\\www\\site\\functions.php Pesan palsu",
@@ -112,7 +112,7 @@ func TestFormatBulkWarningIncludesBreakdown(t *testing.T) {
 	msg := formatBulkWarningMessage(60, blocks)
 
 	for _, want := range []string{
-		"FIM-IPL · Perubahan Massal Terdeteksi",
+		"FIM · Perubahan Massal Terdeteksi",
 		"<b>Jumlah perubahan:</b> 60 file",
 		"1 modified, 1 created, 1 deleted, 1 unreadable",
 		"Update CMS, plugin, atau tema WordPress",
@@ -283,7 +283,7 @@ func TestSendSystemAlert(t *testing.T) {
 
 	text, _ := got.Load().(string)
 	for _, want := range []string{
-		"FIM-IPL · PEMINDAIAN GAGAL",
+		"FIM · PEMINDAIAN GAGAL",
 		"watch path tidak ditemukan",
 		"Pastikan watch path ada",
 	} {
@@ -353,7 +353,7 @@ func TestFormatAlertMessageQuarantineBreachIsUrgent(t *testing.T) {
 	msg := formatAlertMessage(block)
 
 	for _, want := range []string{
-		"🚨 <b>URGENT · FIM-IPL · Karantina Dibatalkan</b>",
+		"🚨 <b>URGENT · FIM · Karantina Dibatalkan</b>",
 		"<b>QUARANTINE_BREACH</b> · karantina dibatalkan pemilik berkas",
 		"<b>Izin sebelum:</b> <code>0000</code>",
 		"<b>Izin sesudah:</b> <code>0644</code>",

@@ -60,7 +60,7 @@ func (h *SystemHandler) GetInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	info := map[string]interface{}{
-		"app_name":          "FIM-IPL",
+		"app_name":          "FIM",
 		"version":           AppVersion,
 		"os":                runtime.GOOS,
 		"arch":              runtime.GOARCH,

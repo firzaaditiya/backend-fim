@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Safe FIM-IPL attack simulator for Windows.
+  Safe FIM attack simulator for Windows.
 .DESCRIPTION
   Creates harmless marker-only files. It never executes commands, contacts a
   C2, or runs against a directory containing wp-config.php by default.

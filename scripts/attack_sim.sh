@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Safe FIM-IPL attack simulator. It creates marker-only PHP files; it never
+# Safe FIM attack simulator. It creates marker-only PHP files; it never
 # executes commands, contacts a C2, or touches a real webroot by default.
 set -euo pipefail
 

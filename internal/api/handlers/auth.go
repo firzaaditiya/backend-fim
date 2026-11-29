@@ -24,7 +24,7 @@ import (
 var dummyHash []byte
 
 func init() {
-	dummyHash, _ = bcrypt.GenerateFromPassword([]byte("fim-ipl-dummy-password"), bcrypt.DefaultCost)
+	dummyHash, _ = bcrypt.GenerateFromPassword([]byte("fim-dummy-password"), bcrypt.DefaultCost)
 }
 
 type AuthHandler struct {

@@ -250,7 +250,7 @@ func (m *Manager) RunOnce(label string) error {
 
 	label = sanitizeLabel(label)
 	ts := time.Now().UTC().Format("20060102-150405")
-	filename := fmt.Sprintf("fim-ipl-ledger-%s-%s.json", label, ts)
+	filename := fmt.Sprintf("fim-ledger-%s-%s.json", label, ts)
 	caption := formatCaption(label, filename, exp)
 
 	var telegramErr, webhookErr error
@@ -294,7 +294,7 @@ func formatCaption(label, filename string, exp *ledger.LedgerExport) string {
 	}
 
 	return fmt.Sprintf(
-		"💾 <b>FIM-IPL · Backup Ledger</b>\n\n"+
+		"💾 <b>FIM · Backup Ledger</b>\n\n"+
 			"<b>Jenis:</b> %s\n"+
 			"<b>Waktu:</b> %s\n"+
 			"<b>Total blok:</b> %d\n"+

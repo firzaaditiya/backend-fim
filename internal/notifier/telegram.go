@@ -115,7 +115,7 @@ func (t *Telegram) SendTestMessage() error {
 	_, chatID := t.getCredentials()
 
 	msg := fmt.Sprintf(
-		"✅ <b>FIM-IPL · Tes Notifikasi</b>\n\n"+
+		"✅ <b>FIM · Tes Notifikasi</b>\n\n"+
 			"Konfigurasi Telegram berhasil.\n\n"+
 			"<b>Waktu server:</b> %s\n"+
 			"<b>Chat ID:</b> <code>%s</code>\n\n"+
@@ -137,9 +137,9 @@ func (t *Telegram) SendSystemAlert(title, detail string) error {
 
 	var b strings.Builder
 	if title == "RANTAI LEDGER RUSAK" {
-		b.WriteString("🚨 <b>URGENT · FIM-IPL · Rantai Ledger Rusak</b>\n\n")
+		b.WriteString("🚨 <b>URGENT · FIM · Rantai Ledger Rusak</b>\n\n")
 	} else {
-		fmt.Fprintf(&b, "⚠️ <b>FIM-IPL · %s</b>\n\n", esc(title))
+		fmt.Fprintf(&b, "⚠️ <b>FIM · %s</b>\n\n", esc(title))
 	}
 	fmt.Fprintf(&b, "<b>Waktu:</b> %s\n", esc(formatTimestamp(time.Now())))
 	fmt.Fprintf(&b, "<b>Masalah:</b> %s\n", esc(detail))
@@ -298,12 +298,12 @@ func (t *Telegram) SendQuarantineFailures(failures []QuarantineFailure) error {
 
 	var b strings.Builder
 	if len(failures) == 1 {
-		b.WriteString("❌ <b>FIM-IPL · Karantina Gagal · Tindakan Diperlukan</b>\n\n")
+		b.WriteString("❌ <b>FIM · Karantina Gagal · Tindakan Diperlukan</b>\n\n")
 		fmt.Fprintf(&b, "<b>Waktu:</b> %s\n", esc(formatTimestamp(time.Now())))
 		fmt.Fprintf(&b, "<b>File:</b> <code>%s</code>\n", esc(failures[0].FilePath))
 		fmt.Fprintf(&b, "<b>Alasan:</b> %s\n", esc(failures[0].Reason))
 	} else {
-		fmt.Fprintf(&b, "❌ <b>FIM-IPL · Karantina Gagal pada %d File</b>\n\n", len(failures))
+		fmt.Fprintf(&b, "❌ <b>FIM · Karantina Gagal pada %d File</b>\n\n", len(failures))
 		fmt.Fprintf(&b, "<b>Waktu:</b> %s\n\n", esc(formatTimestamp(time.Now())))
 		b.WriteString("<b>File yang gagal dinonaktifkan:</b>\n")
 		listed := 0
@@ -437,15 +437,15 @@ func stripHTMLTags(s string) string {
 
 func formatAlertMessage(block *models.Block) string {
 	if block == nil {
-		return "🛡️ <b>FIM-IPL · Perubahan File Terdeteksi</b>\n\nDetail anomali tidak tersedia."
+		return "🛡️ <b>FIM · Perubahan File Terdeteksi</b>\n\nDetail anomali tidak tersedia."
 	}
 
 	var b strings.Builder
 	if block.Action == models.ActionQuarantineBreach {
-		b.WriteString("🚨 <b>URGENT · FIM-IPL · Karantina Dibatalkan</b>\n\n")
+		b.WriteString("🚨 <b>URGENT · FIM · Karantina Dibatalkan</b>\n\n")
 		fmt.Fprintf(&b, "<b>%s</b> · %s\n", esc(block.Action), esc(actionDesc(block.Action)))
 	} else {
-		b.WriteString("🛡️ <b>FIM-IPL · Perubahan File Terdeteksi</b>\n\n")
+		b.WriteString("🛡️ <b>FIM · Perubahan File Terdeteksi</b>\n\n")
 		fmt.Fprintf(&b, "<b>%s</b> · %s\n", esc(block.Action), esc(actionDesc(block.Action)))
 	}
 	fmt.Fprintf(&b, "<b>Blok:</b> <code>%s</code>\n", esc(block.ID))
@@ -494,7 +494,7 @@ func formatBatchMessage(blocks []*models.Block, total int) string {
 	modified, created, deleted, unreadable := countActions(blocks)
 
 	var b strings.Builder
-	b.WriteString("🛡️ <b>FIM-IPL · Ringkasan Anomali</b>\n\n")
+	b.WriteString("🛡️ <b>FIM · Ringkasan Anomali</b>\n\n")
 	fmt.Fprintf(&b, "<b>Waktu:</b> %s\n", esc(formatTimestamp(time.Now())))
 	fmt.Fprintf(&b, "<b>Total file:</b> %d\n", total)
 	fmt.Fprintf(&b, "<b>Rincian:</b> %d diubah, %d baru, %d dihapus, %d tidak dapat dipindai\n", modified, created, deleted, unreadable)
@@ -526,7 +526,7 @@ func formatBulkWarningMessage(total int, blocks []*models.Block) string {
 	modified, created, deleted, unreadable := countActions(blocks)
 
 	var b strings.Builder
-	b.WriteString("⚠️ <b>FIM-IPL · Perubahan Massal Terdeteksi</b>\n\n")
+	b.WriteString("⚠️ <b>FIM · Perubahan Massal Terdeteksi</b>\n\n")
 	fmt.Fprintf(&b, "<b>Waktu:</b> %s\n", esc(formatTimestamp(time.Now())))
 	fmt.Fprintf(&b, "<b>Jumlah perubahan:</b> %d file\n", total)
 	if len(blocks) > 0 {

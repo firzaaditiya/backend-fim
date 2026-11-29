@@ -118,7 +118,7 @@ func (h *LedgerHandler) ExportLedger(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Disposition", `attachment; filename="fim-ipl-ledger-export.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="fim-ledger-export.json"`)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	enc.Encode(exp)

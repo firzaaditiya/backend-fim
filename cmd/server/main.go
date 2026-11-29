@@ -43,40 +43,40 @@ var (
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	log.Println("[FIM-IPL] Starting File Integrity Monitoring System...")
+	log.Println("[FIM] Starting File Integrity Monitoring System...")
 
 	configPath := getConfigPath()
 
 	cfg, err := config.Load(configPath)
 	if err != nil {
-		log.Fatalf("[FIM-IPL] Failed to load config: %v", err)
+		log.Fatalf("[FIM] Failed to load config: %v", err)
 	}
 
-	log.Printf("[FIM-IPL] Config loaded. Server port: %s, Workers: %d", cfg.ServerPort, cfg.WorkerCount)
-	log.Printf("[FIM-IPL] Watch paths: %v", cfg.WatchPaths)
+	log.Printf("[FIM] Config loaded. Server port: %s, Workers: %d", cfg.ServerPort, cfg.WorkerCount)
+	log.Printf("[FIM] Watch paths: %v", cfg.WatchPaths)
 
 	db, err := ledger.New(cfg.DBPath)
 	if err != nil {
-		log.Fatalf("[FIM-IPL] Failed to initialize ledger: %v", err)
+		log.Fatalf("[FIM] Failed to initialize ledger: %v", err)
 	}
 	defer db.Close()
-	log.Println("[FIM-IPL] Ledger initialized")
+	log.Println("[FIM] Ledger initialized")
 
 	sc := scanner.New(cfg.GetWorkerCount(), cfg.GetWatchPaths())
 	sc.SetExcludeGlobs(cfg.GetExcludeGlobs())
-	log.Println("[FIM-IPL] Scanner initialized")
+	log.Println("[FIM] Scanner initialized")
 
 	tg := notifier.NewTelegram(cfg.TelegramToken, cfg.TelegramChatID)
-	log.Println("[FIM-IPL] Telegram notifier initialized")
+	log.Println("[FIM] Telegram notifier initialized")
 
 	// Backup manager: default interval 24 jam.
 	bm := backup.NewManager(db, tg, cfg.BackupWebhookURL, 24*time.Hour)
 	bm.Start()
-	log.Println("[FIM-IPL] Backup manager started (24h interval)")
+	log.Println("[FIM] Backup manager started (24h interval)")
 
 	// Hub realtime untuk SSE (dashboard live update).
 	hub := realtime.NewHub()
-	log.Println("[FIM-IPL] Realtime hub initialized")
+	log.Println("[FIM] Realtime hub initialized")
 
 	// Antrean alert Telegram (sejak v1.5.0): pengiriman berjalan di
 	// goroutine terpisah agar API Telegram yang lambat/mati tidak pernah
@@ -110,14 +110,14 @@ func main() {
 	// di-reset), flag dibersihkan agar tidak mencoba start tiap boot.
 	if snap.MonitoringEnabled {
 		if count, err := db.GetBaselineCount(); err != nil {
-			log.Printf("[FIM-IPL] Auto-resume skipped: cannot read baseline: %v", err)
+			log.Printf("[FIM] Auto-resume skipped: cannot read baseline: %v", err)
 		} else if count == 0 {
-			log.Println("[FIM-IPL] Auto-resume skipped: baseline empty, clearing flag")
+			log.Println("[FIM] Auto-resume skipped: baseline empty, clearing flag")
 			cfg.Update(func(c *config.Config) { c.MonitoringEnabled = false })
 			_ = cfg.Persist()
 		} else {
 			sc.StartMonitoring(snap.ScanIntervalSec)
-			log.Printf("[FIM-IPL] Monitoring auto-resumed (%d baseline files)", count)
+			log.Printf("[FIM] Monitoring auto-resumed (%d baseline files)", count)
 		}
 	}
 
@@ -136,7 +136,7 @@ func main() {
 		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 		<-sigChan
 
-		log.Println("[FIM-IPL] Shutting down...")
+		log.Println("[FIM] Shutting down...")
 		sc.StopMonitoring()
 		bm.Stop()
 		hub.Close()
@@ -147,14 +147,14 @@ func main() {
 		_ = server.Shutdown(ctx)
 	}()
 
-	log.Printf("[FIM-IPL] REST API server starting on %s", cfg.ServerPort)
-	log.Printf("[FIM-IPL] Login endpoint: %s", cfg.LoginPath)
+	log.Printf("[FIM] REST API server starting on %s", cfg.ServerPort)
+	log.Printf("[FIM] Login endpoint: %s", cfg.LoginPath)
 
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("[FIM-IPL] Server failed: %v", err)
+		log.Fatalf("[FIM] Server failed: %v", err)
 	}
 
-	log.Println("[FIM-IPL] Server stopped gracefully")
+	log.Println("[FIM] Server stopped gracefully")
 }
 
 func getConfigPath() string {
