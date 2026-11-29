@@ -201,7 +201,7 @@ func TestScanAndSaveBaselineRecordsModes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
-	res := scanner.CompareWithBaseline(results, baseline, 2, nil)
+	res := scanner.CompareWithBaseline(results, baseline, nil)
 	if len(res.ModeAdoptions) != 0 {
 		t.Fatalf("fresh rebuild must not need mode adoption, got %v", res.ModeAdoptions)
 	}

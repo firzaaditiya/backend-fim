@@ -314,16 +314,6 @@ func (s *Scanner) worker(jobs <-chan string, results chan<- models.ScanResult, w
 	}
 }
 
-// WorkerCount mengembalikan jumlah worker hashing yang dikonfigurasi.
-// Dipakai main.go agar paralelisme perbandingan baseline memakai nilai yang
-// sama (sebelum v1.4.0, CompareWithBaseline memakai 4 goroutine secara
-// hardcode dan mengabaikan konfigurasi ini).
-func (s *Scanner) WorkerCount() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.workerCount
-}
-
 func (s *Scanner) IsRunning() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

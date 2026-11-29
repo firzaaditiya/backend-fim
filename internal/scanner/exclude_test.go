@@ -117,7 +117,7 @@ func TestCompareWithBaselineExclusions(t *testing.T) {
 		{Path: "/var/www/html/index.php", Hash: "same", Mode: 0o644, Size: 1},
 	}
 
-	res := CompareWithBaseline(results, baseline, 2, ex)
+	res := CompareWithBaseline(results, baseline, ex)
 
 	if len(res.Modified) != 0 {
 		t.Fatalf("modified on excluded files must not produce events, got %v", res.Modified)
@@ -152,7 +152,7 @@ func TestCompareWithBaselineExclusionsAdoptsMode(t *testing.T) {
 	results := []models.ScanResult{
 		{Path: "/var/www/html/wp-content/cache/page.html", Hash: "same", Mode: 0o644, Size: 1},
 	}
-	res := CompareWithBaseline(results, baseline, 1, ex)
+	res := CompareWithBaseline(results, baseline, ex)
 	if len(res.Modified) != 0 || len(res.ModeChanged) != 0 {
 		t.Fatalf("no event expected for excluded path, got modified=%v modeChanged=%v", res.Modified, res.ModeChanged)
 	}

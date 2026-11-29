@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log"
 	"sort"
-	"sync"
 
 	"github.com/firzaaditiya/backend-fim/internal/models"
 )
@@ -38,10 +37,8 @@ type CompareResult struct {
 	Excluded []string
 }
 
-// CompareWithBaseline membandingkan hasil scan dengan baseline. workers
-// adalah jumlah goroutine pembanding (<= 0 berarti default 4); nilai ini
-// berasal dari konfigurasi scanner agar konsisten dengan worker hashing.
-// exclusions (nil = tidak ada) adalah aturan pengecualian T-05: path yang
+// CompareWithBaseline membandingkan hasil scan dengan baseline.
+// exclusions (nil = tidak ada) adalah aturan pengecualian: path yang
 // dikecualikan tidak menghasilkan event apa pun, tetapi tetap dihitung di
 // ExcludedFiles dan modenya tetap diadopsi bila baseline lama belum
 // mencatatnya.
@@ -51,174 +48,126 @@ type CompareResult struct {
 // yang sama dengan mode yang sama berarti tidak ada temuan. Baseline lama
 // yang belum mencatat mode (Mode == 0) tidak menghasilkan event pada
 // siklus pertama: modenya diadopsi diam-diam lewat ModeAdoptions.
-func CompareWithBaseline(scanResults []models.ScanResult, baseline map[string]models.FileRecord, workers int, exclusions *Exclusions) *CompareResult {
-	if workers <= 0 {
-		workers = 4
-	}
+//
+// Seluruh pekerjaan berupa lookup map di memori, jadi dijalankan dalam
+// satu goroutine: tidak ada I/O yang bisa diparalelkan, dan kanal + mutex
+// per entri lebih mahal daripada loop biasa. Semua daftar event diurutkan
+// menurut path agar ledger dan laporan reprodusibel.
+func CompareWithBaseline(scanResults []models.ScanResult, baseline map[string]models.FileRecord, exclusions *Exclusions) *CompareResult {
 	result := &CompareResult{ModeAdoptions: make(map[string]uint32)}
-	var mu sync.Mutex
 	excluded := make(map[string]struct{})
-	markExcluded := func(path string) {
-		mu.Lock()
+	isExcluded := func(path string) bool {
+		if exclusions == nil || !exclusions.IsExcluded(path) {
+			return false
+		}
 		excluded[path] = struct{}{}
-		mu.Unlock()
+		return true
 	}
 
 	scannedMap := make(map[string]models.ScanResult, len(scanResults))
 	errorMap := make(map[string]models.ScanResult)
 	skippedMap := make(map[string]models.ScanResult)
 	for _, sr := range scanResults {
-		if sr.Err != nil {
+		switch {
+		case sr.Err == nil:
+			scannedMap[sr.Path] = sr
+		case errors.Is(sr.Err, ErrFileOversize):
 			// File yang dilewati karena batas ukuran tetap ada di disk:
 			// jangan laporkan sebagai DELETED maupun UNREADABLE.
-			if errors.Is(sr.Err, ErrFileOversize) {
-				skippedMap[sr.Path] = sr
-				continue
-			}
+			skippedMap[sr.Path] = sr
+		default:
 			errorMap[sr.Path] = sr
-			continue
 		}
-		scannedMap[sr.Path] = sr
-	}
-
-	var wg sync.WaitGroup
-	baselineChan := make(chan models.FileRecord, 100)
-
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for record := range baselineChan {
-				func() {
-					defer func() {
-						if rec := recover(); rec != nil {
-							log.Printf("[Scanner] panic while comparing %s: %v", record.Path, rec)
-						}
-					}()
-					scanned, exists := scannedMap[record.Path]
-					// Pengecualian (T-05): tidak ada event apa pun untuk
-					// path ini — tetapi hitung dan adopsi modenya bila
-					// baseline lama belum mencatatnya, agar baseline
-					// tetap lengkap.
-					if exclusions != nil && exclusions.IsExcluded(record.Path) {
-						markExcluded(record.Path)
-						if record.Mode == 0 {
-							if mode := modeObservedFor(record.Path, scanned, exists, skippedMap, errorMap); mode != 0 {
-								mu.Lock()
-								result.ModeAdoptions[record.Path] = mode
-								mu.Unlock()
-							}
-						}
-						return
-					}
-					if !exists {
-						if skipped, isSkipped := skippedMap[record.Path]; isSkipped {
-							// File ada tetapi tidak di-hash karena batas
-							// ukuran: bukan DELETED, bukan UNREADABLE.
-							// Izinnya tetap teramati, jadi adopsi mode
-							// untuk baseline lama tetap bisa dilakukan.
-							if record.Mode == 0 && skipped.Mode != 0 {
-								mu.Lock()
-								result.ModeAdoptions[record.Path] = skipped.Mode
-								mu.Unlock()
-							}
-							return
-						}
-						if failed, unreadable := errorMap[record.Path]; unreadable {
-							// Jangan pernah menganggap file yang gagal dibaca
-							// sebagai DELETED: itu akan menghapus baseline dan
-							// menciptakan blind spot permanen.
-							mu.Lock()
-							result.Unreadable = append(result.Unreadable, models.AnomalyEvent{
-								FilePath: record.Path,
-								Action:   models.ActionUnreadable,
-								OldHash:  record.Hash,
-								OldMode:  record.Mode,
-								NewMode:  failed.Mode,
-								ScanErr:  failed.Err.Error(),
-							})
-							mu.Unlock()
-						} else {
-							mu.Lock()
-							result.Deleted = append(result.Deleted, models.AnomalyEvent{
-								FilePath: record.Path,
-								Action:   models.ActionDeleted,
-								OldHash:  record.Hash,
-								OldMode:  record.Mode,
-								NewHash:  "",
-							})
-							mu.Unlock()
-						}
-					} else if scanned.Hash != record.Hash {
-						mu.Lock()
-						result.Modified = append(result.Modified, models.AnomalyEvent{
-							FilePath: record.Path,
-							Action:   models.ActionModified,
-							OldHash:  record.Hash,
-							NewHash:  scanned.Hash,
-							OldMode:  record.Mode,
-							NewMode:  scanned.Mode,
-						})
-						mu.Unlock()
-					} else if record.Mode == 0 {
-						// Baseline dari sebelum v1.5.0 belum mencatat mode.
-						// Adopsi mode yang teramati tanpa event agar 3901
-						// file lama tidak sekaligus dilaporkan berubah.
-						if scanned.Mode != 0 {
-							mu.Lock()
-							result.ModeAdoptions[record.Path] = scanned.Mode
-							mu.Unlock()
-						}
-					} else if scanned.Mode != record.Mode {
-						// Isi sama, izin berubah: tetap anomali integritas.
-						// OldHash == NewHash karena hash tidak berubah.
-						mu.Lock()
-						result.ModeChanged = append(result.ModeChanged, models.AnomalyEvent{
-							FilePath: record.Path,
-							Action:   models.ActionModeChanged,
-							OldHash:  scanned.Hash,
-							NewHash:  scanned.Hash,
-							OldMode:  record.Mode,
-							NewMode:  scanned.Mode,
-						})
-						mu.Unlock()
-					}
-				}()
-			}
-		}()
 	}
 
 	for _, record := range baseline {
-		baselineChan <- record
-	}
-	close(baselineChan)
-	wg.Wait()
+		scanned, exists := scannedMap[record.Path]
 
-	for path, sr := range scannedMap {
-		if _, exists := baseline[path]; !exists {
-			if exclusions != nil && exclusions.IsExcluded(path) {
-				markExcluded(path)
+		if isExcluded(record.Path) {
+			// Tidak ada event untuk path ini — tetapi adopsi modenya bila
+			// baseline lama belum mencatatnya, agar baseline tetap lengkap.
+			if record.Mode == 0 {
+				if mode := modeObservedFor(record.Path, scanned, exists, skippedMap, errorMap); mode != 0 {
+					result.ModeAdoptions[record.Path] = mode
+				}
+			}
+			continue
+		}
+
+		switch {
+		case !exists:
+			if skipped, ok := skippedMap[record.Path]; ok {
+				// Ada tetapi tidak di-hash karena batas ukuran: bukan DELETED,
+				// bukan UNREADABLE. Izinnya tetap teramati untuk adopsi mode.
+				if record.Mode == 0 && skipped.Mode != 0 {
+					result.ModeAdoptions[record.Path] = skipped.Mode
+				}
 				continue
 			}
-			result.Created = append(result.Created, models.AnomalyEvent{
-				FilePath: path,
-				Action:   models.ActionCreated,
-				OldHash:  "",
-				NewHash:  sr.Hash,
-				NewMode:  sr.Mode,
+			if failed, ok := errorMap[record.Path]; ok {
+				// File yang gagal dibaca tidak pernah dianggap DELETED: itu
+				// akan menghapus baseline dan menciptakan blind spot permanen.
+				result.Unreadable = append(result.Unreadable, models.AnomalyEvent{
+					FilePath: record.Path,
+					Action:   models.ActionUnreadable,
+					OldHash:  record.Hash,
+					OldMode:  record.Mode,
+					NewMode:  failed.Mode,
+					ScanErr:  failed.Err.Error(),
+				})
+				continue
+			}
+			result.Deleted = append(result.Deleted, models.AnomalyEvent{
+				FilePath: record.Path,
+				Action:   models.ActionDeleted,
+				OldHash:  record.Hash,
+				OldMode:  record.Mode,
+			})
+		case scanned.Hash != record.Hash:
+			result.Modified = append(result.Modified, models.AnomalyEvent{
+				FilePath: record.Path,
+				Action:   models.ActionModified,
+				OldHash:  record.Hash,
+				NewHash:  scanned.Hash,
+				OldMode:  record.Mode,
+				NewMode:  scanned.Mode,
+			})
+		case record.Mode == 0:
+			// Baseline lama belum mencatat mode: adopsi tanpa event agar
+			// seluruh berkas lama tidak sekaligus dilaporkan berubah.
+			if scanned.Mode != 0 {
+				result.ModeAdoptions[record.Path] = scanned.Mode
+			}
+		case scanned.Mode != record.Mode:
+			// Isi sama, izin berubah: tetap anomali integritas.
+			result.ModeChanged = append(result.ModeChanged, models.AnomalyEvent{
+				FilePath: record.Path,
+				Action:   models.ActionModeChanged,
+				OldHash:  scanned.Hash,
+				NewHash:  scanned.Hash,
+				OldMode:  record.Mode,
+				NewMode:  scanned.Mode,
 			})
 		}
 	}
 
-	// File yang tidak dapat dibaca tetapi belum pernah ada di baseline juga
-	// harus dilaporkan. Tanpa ini, backdoor dengan izin 000/symlink baru tidak
-	// akan pernah masuk ledger.
-	for path, sr := range errorMap {
-		if _, exists := baseline[path]; exists {
+	for path, sr := range scannedMap {
+		if _, inBaseline := baseline[path]; inBaseline || isExcluded(path) {
 			continue
 		}
-		if exclusions != nil && exclusions.IsExcluded(path) {
-			markExcluded(path)
+		result.Created = append(result.Created, models.AnomalyEvent{
+			FilePath: path,
+			Action:   models.ActionCreated,
+			NewHash:  sr.Hash,
+			NewMode:  sr.Mode,
+		})
+	}
+
+	// File tak terbaca yang belum pernah ada di baseline juga dilaporkan.
+	// Tanpa ini, backdoor dengan izin 000/symlink baru tidak akan pernah
+	// masuk ledger.
+	for path, sr := range errorMap {
+		if _, inBaseline := baseline[path]; inBaseline || isExcluded(path) {
 			continue
 		}
 		result.Unreadable = append(result.Unreadable, models.AnomalyEvent{
@@ -231,32 +180,24 @@ func CompareWithBaseline(scanResults []models.ScanResult, baseline map[string]mo
 
 	result.SkippedOversize = len(skippedMap)
 	result.ExcludedFiles = len(excluded)
+	result.Excluded = make([]string, 0, len(excluded))
 	for path := range excluded {
 		result.Excluded = append(result.Excluded, path)
 	}
 	sort.Strings(result.Excluded)
 
-	// Urutkan secara deterministik: ledger dan laporan menjadi reprodusibel.
-	sort.Slice(result.Modified, func(i, j int) bool {
-		return result.Modified[i].FilePath < result.Modified[j].FilePath
-	})
-	sort.Slice(result.Created, func(i, j int) bool {
-		return result.Created[i].FilePath < result.Created[j].FilePath
-	})
-	sort.Slice(result.Deleted, func(i, j int) bool {
-		return result.Deleted[i].FilePath < result.Deleted[j].FilePath
-	})
-	sort.Slice(result.ModeChanged, func(i, j int) bool {
-		return result.ModeChanged[i].FilePath < result.ModeChanged[j].FilePath
-	})
-	sort.Slice(result.Unreadable, func(i, j int) bool {
-		return result.Unreadable[i].FilePath < result.Unreadable[j].FilePath
-	})
+	for _, events := range [][]models.AnomalyEvent{result.Modified, result.Created, result.Deleted, result.ModeChanged, result.Unreadable} {
+		sortByPath(events)
+	}
 
 	log.Printf("[Scanner] Comparison done: %d modified, %d created, %d mode-changed, %d deleted, %d unreadable, %d skipped (oversize), %d excluded",
 		len(result.Modified), len(result.Created), len(result.ModeChanged), len(result.Deleted), len(result.Unreadable), result.SkippedOversize, result.ExcludedFiles)
 
 	return result
+}
+
+func sortByPath(events []models.AnomalyEvent) {
+	sort.Slice(events, func(i, j int) bool { return events[i].FilePath < events[j].FilePath })
 }
 
 // modeObservedFor mengembalikan mode yang teramati untuk satu path dari

@@ -641,8 +641,8 @@ func runFullScanCycle(sc *scanner.Scanner, db *ledger.Ledger, bm *backup.Manager
 		results = filterActiveQuarantine(results, baseline, quarantinedPaths)
 	}
 
-	// 3) Compare (paralelisme pembanding mengikuti konfigurasi worker).
-	compareResult := scanner.CompareWithBaseline(results, baseline, sc.WorkerCount(), sc.Exclusions())
+	// 3) Compare.
+	compareResult := scanner.CompareWithBaseline(results, baseline, sc.Exclusions())
 
 	// Adopsi mode baseline lama (Mode == 0, dari sebelum v1.5.0): satu
 	// transaksi, tanpa event — agar perubahan izin pada siklus berikutnya
