@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -29,6 +30,17 @@ import (
 // CriticalAnomalyThreshold: jumlah anomali dalam satu cycle yang memicu
 // backup ledger otomatis di luar jadwal 24 jam.
 const CriticalAnomalyThreshold = 5
+
+const (
+	// alertQueueSize adalah kapasitas antrean alert Telegram; jauh di atas
+	// volume normal (~5 pekerjaan per siklus).
+	alertQueueSize = 64
+	// shutdownTimeout membatasi waktu menunggu request HTTP yang sedang
+	// berjalan saat shutdown.
+	shutdownTimeout = 10 * time.Second
+	// alertDrainTimeout membatasi waktu menunggu alert yang sedang dikirim.
+	alertDrainTimeout = 5 * time.Second
+)
 
 // unresolved mencatat anomali yang belum berhasil dikarantina (atau file yang
 // tidak terbaca). Deteksi berulang dengan fingerprint sama tidak ditulis lagi
@@ -59,7 +71,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("[FIM] Failed to initialize ledger: %v", err)
 	}
-	defer db.Close()
 	log.Println("[FIM] Ledger initialized")
 
 	sc := scanner.New(cfg.GetWorkerCount(), cfg.GetWatchPaths())
@@ -78,17 +89,15 @@ func main() {
 	hub := realtime.NewHub()
 	log.Println("[FIM] Realtime hub initialized")
 
-	// Antrean alert Telegram (sejak v1.5.0): pengiriman berjalan di
-	// goroutine terpisah agar API Telegram yang lambat/mati tidak pernah
-	// menahan pipeline scan.
-	alertJobs := make(chan alertJob, 64)
-	alertStop := make(chan struct{})
-	startAlertWorker(tg, alertJobs, alertStop)
+	// Antrean alert Telegram: pengiriman berjalan di goroutine terpisah agar
+	// API Telegram yang lambat/mati tidak pernah menahan pipeline scan.
+	alertJobs := make(chan alertJob, alertQueueSize)
+	stopBackground := make(chan struct{})
+	alertDone := startAlertWorker(tg, alertJobs, stopBackground)
 
-	// Verifikasi rantai terjadwal (T-06): sekali per jam, plus sekali
-	// sesaat setelah boot agar rantai langsung terverifikasi dan status
-	// "terakhir diverifikasi" segera tersedia di dasbor.
-	startVerificationLoop(db, alertJobs, alertStop)
+	// Verifikasi rantai terjadwal: sekali per jam, plus sekali sesaat
+	// setelah boot agar status "terakhir diverifikasi" segera tersedia.
+	verifyDone := startVerificationLoop(db, alertJobs, stopBackground)
 
 	sc.RegisterScanCycle(func() {
 		runFullScanCycle(sc, db, bm, hub, alertJobs)
@@ -130,30 +139,60 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	// Graceful shutdown handler
-	go func() {
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-		<-sigChan
+	log.Printf("[FIM] REST API server starting on %s", snap.ServerPort)
+	log.Printf("[FIM] Login endpoint: %s", snap.LoginPath)
 
-		log.Println("[FIM] Shutting down...")
-		sc.StopMonitoring()
-		bm.Stop()
-		hub.Close()
-		close(alertStop)
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.ListenAndServe() }()
 
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = server.Shutdown(ctx)
-	}()
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	log.Printf("[FIM] REST API server starting on %s", cfg.ServerPort)
-	log.Printf("[FIM] Login endpoint: %s", cfg.LoginPath)
-
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("[FIM] Server failed: %v", err)
+	exitCode := 0
+	select {
+	case sig := <-sigChan:
+		log.Printf("[FIM] Received %s, shutting down...", sig)
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("[FIM] Server failed: %v", err)
+			exitCode = 1
+		}
 	}
 
+	// Urutan shutdown penting:
+	//  1. Hub SSE ditutup dulu: stream berumur panjang tidak pernah idle,
+	//     jadi server.Shutdown akan menunggu sampai timeout bila stream
+	//     masih terbuka.
+	//  2. HTTP berhenti menerima request dan menunggu request yang sedang
+	//     berjalan, sehingga tidak ada handler yang menyalakan monitoring
+	//     atau menulis ledger setelah langkah berikutnya.
+	//  3. Scanner, backup, dan goroutine latar dihentikan dan ditunggu.
+	//  4. Ledger ditutup terakhir.
+	hub.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	if err := server.Shutdown(ctx); err != nil {
+		log.Printf("[FIM] HTTP shutdown incomplete: %v", err)
+	}
+	cancel()
+	sc.StopMonitoring()
+	bm.Stop()
+	close(stopBackground)
+	<-verifyDone
+	// Worker alert tidak menyentuh ledger; tunggu sebentar agar alert
+	// yang sedang dikirim sempat selesai tanpa menahan systemd stop.
+	select {
+	case <-alertDone:
+	case <-time.After(alertDrainTimeout):
+		log.Println("[FIM] Alert worker still sending; exiting without waiting")
+	}
+
+	if err := db.Close(); err != nil {
+		log.Printf("[FIM] Failed to close ledger: %v", err)
+		exitCode = 1
+	}
+	if exitCode != 0 {
+		os.Exit(exitCode)
+	}
 	log.Println("[FIM] Server stopped gracefully")
 }
 
@@ -201,8 +240,10 @@ type alertJob struct {
 	recorded int
 }
 
-func startAlertWorker(tg *notifier.Telegram, jobs <-chan alertJob, stop <-chan struct{}) {
+func startAlertWorker(tg *notifier.Telegram, jobs <-chan alertJob, stop <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for {
 			select {
 			case job := <-jobs:
@@ -234,6 +275,7 @@ func startAlertWorker(tg *notifier.Telegram, jobs <-chan alertJob, stop <-chan s
 			}
 		}
 	}()
+	return done
 }
 
 // verificationInterval adalah jeda verifikasi rantai terjadwal (T-06).
@@ -253,8 +295,10 @@ const verificationFirstDelay = time.Minute
 // ketidakcocokan digest baseline TIDAK dialert: perubahan sah (unggahan,
 // update plugin) memang membuat digest usang sampai rebuild, dan alert
 // untuk itu hanya akan melatih operator mengabaikan alert.
-func startVerificationLoop(db *ledger.Ledger, alertJobs chan<- alertJob, stop <-chan struct{}) {
+func startVerificationLoop(db *ledger.Ledger, alertJobs chan<- alertJob, stop <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		timer := time.NewTimer(verificationFirstDelay)
 		defer timer.Stop()
 		ticker := time.NewTicker(verificationInterval)
@@ -270,6 +314,7 @@ func startVerificationLoop(db *ledger.Ledger, alertJobs chan<- alertJob, stop <-
 			}
 		}
 	}()
+	return done
 }
 
 // runVerification memeriksa rantai dan digest baseline, mencatat hasilnya
