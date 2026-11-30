@@ -1,0 +1,7 @@
+.git
+.github
+.run
+data/*.db
+data/config.json
+*.exe
+docs/evidence
