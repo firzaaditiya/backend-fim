@@ -21,3 +21,9 @@ coverage.html
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local environment files (deploy/fim.env.example is the template)
+.env
+.env.*
+*.env
+!deploy/fim.env.example

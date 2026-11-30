@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-**Versi 1.7.1** — sumber versi tunggal: `AppVersion` di
+**Versi 1.8.0** — sumber versi tunggal: `AppVersion` di
 `internal/api/handlers/system.go`; hanya terlihat oleh pengguna yang login
 (halaman Sistem, `GET /api/v1/system/info`).
 
@@ -10,6 +10,7 @@
 | --- | --- |
 | [docs/DEMO.md](docs/DEMO.md) | Demo langsung di Windows 11, satu perintah, langkah demi langkah |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Pemasangan produksi di VPS Ubuntu + WordPress + Nginx |
+| [CHANGELOG.md](CHANGELOG.md) | Perubahan per versi |
 
 FIM (File Integrity Monitoring) adalah daemon dan REST API untuk menjaga
 integritas berkas satu server web WordPress. Daemon memindai direktori web
@@ -85,7 +86,7 @@ Keputusan desain yang tetap:
 | --- | --- |
 | Go | 1.26.11 (`toolchain` di `go.mod`; dengan `GOTOOLCHAIN=auto`, Go ≥ 1.21 mengunduhnya otomatis) |
 | OS produksi | Linux (diuji di Ubuntu 24.04). Windows hanya untuk pengembangan: karantina menjadi atribut ReadOnly best-effort |
-| Dependensi | `github.com/golang-jwt/jwt/v5` v5.3.1, `go.etcd.io/bbolt` v1.4.3, `golang.org/x/crypto` v0.59.0, `golang.org/x/sys` v0.50.0 |
+| Dependensi | `github.com/golang-jwt/jwt/v5` v5.3.1, `go.etcd.io/bbolt` v1.5.0, `golang.org/x/crypto` v0.59.0, `golang.org/x/sys` v0.50.0 |
 
 ## Menjalankan lokal
 
@@ -132,8 +133,34 @@ go run ./cmd/server
 
 Periksa: `curl http://127.0.0.1:8080/api/v1/healthz`.
 
-`data/config.json`, `data/*.db`, dan `.run/` ada di `.gitignore`; jangan
-pernah di-commit.
+`data/config.json`, `data/*.db`, `.run/`, dan berkas `.env` ada di
+`.gitignore`; jangan pernah di-commit.
+
+Skrip dev, demo, dan simulasi menolak `/var/www/html`, `/opt/fim`,
+`/opt/fim-ipl` (beserta isinya, juga lewat symlink) dan direktori di dalam
+instalasi WordPress (ada `wp-config.php` di direktori itu atau induknya),
+kecuali diberi `--force-production` / `-ForceProduction`.
+
+### Docker (khusus pengembangan lokal)
+
+Docker **tidak dipakai di server produksi** dan server produksi tidak boleh
+dipindah ke Docker; di sana FIM berjalan sebagai service systemd
+(`deploy/install.sh`). Docker hanya cara lain menjalankan backend +
+dasbor di laptop. Repository frontend harus berada di `../frontend-fim`.
+
+```bash
+docker compose up --build     # buka http://localhost:8088
+docker compose down           # hentikan; data tetap di volume
+docker compose down -v        # hentikan dan hapus semua data
+```
+
+Backend berjalan sebagai user non-root dengan situs contoh
+`scripts/demo-site` sebagai watch path (`/watch` di container), interval
+30 detik, dan karantina `chmod 000`. Untuk mengubah berkas yang dipantau:
+
+```bash
+docker compose exec -u fim backend sh -c 'echo "<?php // uji" > /watch/wp-content/uploads/uji.php'
+```
 
 ## Setup awal
 
@@ -286,13 +313,25 @@ itu, head block dan head hash dikirim ke luar server: di alert rantai
 rusak dan di caption setiap backup Telegram. Bandingkan head hash di
 Telegram dengan hasil verifikasi; bila berbeda, ada blok yang hilang.
 
-Verifikasi mandiri dari file ekspor:
+Verifikasi mandiri dengan `fim-verify` (dipasang `install.sh` di
+`/opt/fim/fim-verify`):
 
 ```bash
 go build -o fim-verify ./cmd/verify
-./fim-verify fim-ledger-export.json
-# exit 0 = utuh, 1 = rusak/kosong, 2 = pemakaian salah atau file tak terbaca
+./fim-verify fim-ledger-export.json                       # ekspor JSON
+./fim-verify --anchor <head-hash> fim-ledger-export.json  # + bandingkan jangkar
+sudo systemctl stop fim
+sudo /opt/fim/fim-verify --db /opt/fim/data/fim.db        # database langsung
+sudo systemctl start fim
+# exit 0 = utuh (dan cocok dengan jangkar), 1 = rusak, kosong, atau
+# head hash berbeda dari jangkar, 2 = pemakaian salah / berkas tak terbaca
 ```
+
+`--anchor` membandingkan head hash rantai dengan head hash yang tersimpan
+di luar server (caption backup atau alert Telegram); hanya cara ini yang
+mendeteksi blok terakhir yang dihapus. `--db` membuka database read-only
+(daemon harus berhenti) dan juga melaporkan digest baseline sebagai
+informasi.
 
 Webhook backup mengirim header `X-FIM-File`, dan bila
 `FIM_WEBHOOK_SECRET` di-set, `X-FIM-Timestamp` serta
@@ -310,9 +349,14 @@ Berkas di `deploy/`:
   `IOSchedulingClass=idle`.
 - `fim.service.d/override.conf` — `FIM_COOKIE_SECURE=1`.
 - `fim.env.example` — contoh `/etc/fim/fim.env`.
-- `install.sh` — instalasi/upgrade otomatis.
-- `migrate-from-fim-ipl.sh` — migrasi host v1.6.0.
-- `nginx/fim.conf` — site Nginx: dasbor statis + `/api/` ke backend.
+- `install.sh` — instalasi/upgrade otomatis dengan tes dan rollback.
+- `restore-db.sh` — memulihkan `fim.db` dari salinan cadangan.
+- `migrate-from-fim-ipl.sh` — migrasi host v1.6.0, dengan pembatalan
+  otomatis bila gagal.
+- `nginx/fim.conf` — site Nginx: dasbor statis + `/api/` ke backend, untuk
+  host baru. **Produksi saat ini menyajikan dasbor dengan PM2 (`:3001`) di
+  balik proxy yang sudah ada**; Nginx statis adalah alternatif, bukan
+  pengganti wajib.
 
 ### Instalasi baru
 
@@ -322,13 +366,26 @@ cd backend-fim
 sudo FIM_WATCH_PATH=/var/www/html FIM_WEB_GROUP=www-data deploy/install.sh
 ```
 
-`install.sh` membangun binary (butuh Go; atau set `FIM_BINARY` ke binary
-siap pakai), membuat user `fim`, `/opt/fim/data`, `/etc/fim/fim.env`
-(secret JWT acak; password Super Admin ditanyakan atau dari
-`FIM_ADMIN_PASSWORD`), `config.json` untuk watch path tersebut, memasang
-unit + drop-in dengan `ReadWritePaths`/`SupplementaryGroups` yang sesuai,
-lalu menunggu `/api/v1/healthz`. Skrip aman dijalankan ulang untuk
-upgrade: `fim.env`, `config.json`, dan database tidak pernah ditimpa.
+`install.sh`:
+
+1. Bila membangun dari sumber: `go vet` dan `go test` dulu, lalu build
+   `fim` dan `fim-verify`. Bila `FIM_BINARY` (dan opsional
+   `FIM_VERIFY_BINARY`) diberikan, tes tidak dijalankan di server; CI
+   menjalankannya untuk setiap tag.
+2. Membuat user `fim`, `/opt/fim/data`, `/etc/fim/fim.env` (secret JWT
+   acak; password Super Admin ditanyakan atau dari `FIM_ADMIN_PASSWORD`),
+   dan `config.json` untuk watch path tersebut.
+3. Memasang unit + drop-in dengan `ReadWritePaths`/`SupplementaryGroups`.
+   Upgrade tanpa `FIM_WATCH_PATH`/`FIM_WEB_GROUP` memakai nilai unit yang
+   terpasang. `override.conf` yang berbeda dari repository dilaporkan
+   dengan `diff`, tidak ditimpa.
+4. Menyimpan binary yang sedang berjalan sebagai `fim.bak-<waktu>` (3
+   terbaru), memasang yang baru, dan menunggu `/api/v1/healthz` sampai 30
+   detik. Bila tidak sehat, binary dan unit sebelumnya dikembalikan dan
+   dijalankan ulang.
+
+Skrip aman dijalankan ulang untuk upgrade: `fim.env`, `config.json`, dan
+database tidak pernah ditimpa.
 
 Langkah setelahnya: login di dasbor, **Initialize baseline**, lalu
 **Start monitoring**. Untuk notifikasi, isi `FIM_TELEGRAM_TOKEN` dan
@@ -346,7 +403,7 @@ pengaturan dibawa apa adanya.
 ```bash
 sudo deploy/migrate-from-fim-ipl.sh           # dry run: tampilkan rencana
 sudo deploy/migrate-from-fim-ipl.sh --apply   # jalankan
-sudo deploy/install.sh                         # pasang binary + unit v1.7.0
+sudo deploy/install.sh                         # pasang binary + unit (rollback bila tidak sehat)
 ```
 
 Skrip migrasi menghentikan `fim-ipl`, mencadangkan database, config,
@@ -355,6 +412,10 @@ Skrip migrasi menghentikan `fim-ipl`, mencadangkan database, config,
 path absolut di `config.json`, dan memindahkan direktori drop-in apa
 adanya. Unit lama disimpan sebagai `fim-ipl.service.v160` untuk
 dibandingkan (`diff`) dengan unit baru bila sebelumnya diubah manual.
+Bila satu langkah gagal, pemindahan yang sudah terjadi dibatalkan, pemilik
+direktori data dan path di `config.json` dikembalikan, dan `fim-ipl`
+dijalankan lagi. Langkah rollback manual dicetak di akhir migrasi yang
+berhasil.
 
 Bila `fim.env` lama tidak memuat `FIM_ADMIN_PASSWORD` (admin dibuat lewat
 halaman login), matikan `FIM_REQUIRE_EXTERNAL_SECRETS` di drop-in atau
@@ -378,6 +439,35 @@ HTTPS wajib di produksi karena cookie sesi bertanda `Secure`.
 Di belakang Cloudflare Tunnel, jangan menimpa `CF-Connecting-IP`; backend
 memakainya sebagai IP klien bila `FIM_TRUST_PROXY=1`.
 
+### Pemulihan database (restore)
+
+Cadangan harian Telegram/webhook berisi **ekspor JSON ledger**: bukti untuk
+diverifikasi, bukan bahan restore (tidak memuat baseline dan akun). Restore
+memakai **salinan `fim.db`**.
+
+Membuat salinan (daemon berhenti sebentar):
+
+```bash
+sudo systemctl stop fim
+sudo cp -p /opt/fim/data/fim.db /root/fim-$(date +%F).db
+sudo systemctl start fim
+```
+
+Memulihkan:
+
+```bash
+sudo deploy/restore-db.sh /root/fim-2026-11-30.db
+sudo deploy/restore-db.sh --anchor <head-hash dari Telegram> /root/fim-2026-11-30.db
+```
+
+Skrip memeriksa salinan dengan `fim-verify --db` (ditolak bila rantai
+rusak atau head hash berbeda dari jangkar), menghentikan service,
+menyimpan database sekarang sebagai `fim.db.before-restore-<waktu>`,
+memasang salinan, lalu menunggu healthz. Bila service tidak sehat,
+database sebelumnya dikembalikan. Untuk host yang masih memakai unit
+v1.6.0: `FIM_SERVICE=fim-ipl FIM_DB_PATH=/opt/fim-ipl/data/fim.db`.
+Langkah untuk operator ada di [docs/DEPLOY.md](docs/DEPLOY.md) bagian 7.
+
 ### Shutdown
 
 `SIGTERM` menjalankan urutan: tutup stream SSE → hentikan HTTP dan tunggu
@@ -397,6 +487,10 @@ go test -run '^$' -bench . ./internal/scanner
 
 Uji izin POSIX dan symlink dilewati (`t.Skip`) di Windows karena
 perilakunya khusus Linux; jalankan suite lengkap di Linux sebelum rilis.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) menjalankan semua perintah
+di atas ditambah `staticcheck`, `deadcode`, dan `bash -n` untuk setiap push
+ke `main`, branch `release/*`, tag, dan pull request.
 
 `scripts/attack_sim.sh` (Linux) dan `scripts/attack_sim.ps1` (Windows)
 membuat banyak berkas penanda PHP yang aman di watch path untuk menguji
@@ -418,28 +512,12 @@ event, pakai `scripts/demo-attack.sh` / `scripts\demo-attack.ps1`.
   bisa dibaca). Untuk demo yang setara server, jalankan backend di WSL
   (`scripts\demo.ps1 -Linux`).
 
-## Perubahan v1.7.1
+## Kompatibilitas
 
-- `GET /api/v1/healthz` tidak lagi memuat field `version`; versi hanya
-  tersedia bagi pengguna yang login lewat `GET /api/v1/system/info`.
-- Di Windows, berkas yang dikarantina (ReadOnly) tidak lagi dilaporkan
-  ulang sebagai `MODE_CHANGED` pada siklus berikutnya. Sebelumnya laporan
-  ulang itu menimpa catatan izin asli, sehingga pelepasan karantina
-  membiarkan berkas tetap ReadOnly.
-- Skrip demo satu perintah (`scripts/demo.ps1`, `demo-attack`,
-  `demo-tamper`), situs contoh `scripts/demo-site`, dan `.gitattributes`
-  (LF) agar skrip shell dari checkout Windows berjalan di WSL/Linux.
-
-## Kompatibilitas dengan v1.6.0
-
-- **Issuer JWT** berubah dari `fim-ipl` menjadi `fim`. Token lama tetap
-  diterima sampai kedaluwarsa (maks. 24 jam), sehingga upgrade tidak
-  memaksa login ulang.
-- **Header webhook** berubah menjadi `X-FIM-File`, `X-FIM-Timestamp`,
-  `X-FIM-Signature`. Salinan `X-FIM-IPL-*` dengan nilai sama masih
-  dikirim selama masa transisi; perbarui penerima ke nama baru.
-- Penerimaan issuer lama dan salinan header lama dijadwalkan dihapus di
-  v1.8.0.
+Sejak v1.8.0 token ber-issuer `fim-ipl` ditolak dan header webhook
+`X-FIM-IPL-*` tidak lagi dikirim; penerima webhook harus membaca
+`X-FIM-File`, `X-FIM-Timestamp`, dan `X-FIM-Signature`. Riwayat lengkap:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Lisensi
 

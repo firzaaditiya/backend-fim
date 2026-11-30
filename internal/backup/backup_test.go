@@ -233,7 +233,7 @@ func TestGuardedDialRefusesLocalhostName(t *testing.T) {
 	}
 }
 
-func TestPostWebhookSendsLegacyHeaderCopies(t *testing.T) {
+func TestPostWebhookSendsOnlyCurrentHeaders(t *testing.T) {
 	var got http.Header
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = r.Header.Clone()
@@ -248,9 +248,11 @@ func TestPostWebhookSendsLegacyHeaderCopies(t *testing.T) {
 		t.Fatalf("postWebhook: %v", err)
 	}
 	for _, name := range []string{"File", "Signature", "Timestamp"} {
-		cur, legacy := got.Get("X-FIM-"+name), got.Get("X-FIM-IPL-"+name)
-		if cur == "" || cur != legacy {
-			t.Errorf("%s: X-FIM-=%q X-FIM-IPL-=%q, want equal non-empty", name, cur, legacy)
+		if got.Get("X-FIM-"+name) == "" {
+			t.Errorf("X-FIM-%s missing", name)
+		}
+		if legacy := got.Get("X-FIM-IPL-" + name); legacy != "" {
+			t.Errorf("X-FIM-IPL-%s = %q, want absent", name, legacy)
 		}
 	}
 	if got.Get("X-FIM-File") != "test.json" {

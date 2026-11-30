@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'release/**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The toolchain line in go.mod (go1.26.11) is honoured through GOTOOLCHAIN.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go build
+        run: go build ./...
+
+      - name: go test
+        run: go test ./...
+
+      - name: go test -race
+        run: go test -race ./...
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+
+      - name: deadcode
+        run: |
+          unreachable="$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...)"
+          if [ -n "$unreachable" ]; then echo "$unreachable"; exit 1; fi
+
+      - name: shell syntax
+        run: for f in deploy/*.sh scripts/*.sh scripts/lib/*.sh; do bash -n "$f"; done

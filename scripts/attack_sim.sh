@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Safe FIM attack simulator. It creates marker-only PHP files; it never
-# executes commands, contacts a C2, or touches a real webroot by default.
+# executes commands, contacts a C2, or touches a real webroot: production
+# paths and WordPress installs are refused (see scripts/lib/guard.sh).
 set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib/guard.sh"
 
-TARGET="${1:?usage: $0 <test-directory> [--spread] [--count N] [--symlink]}"
+TARGET="${1:?usage: $0 <test-directory> [--spread] [--count N] [--symlink] [--force-production]}"
 MODE="setup"
 COUNT=20
 SYMLINK=no
+FORCE=0
 shift
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --spread) MODE=spread ;;
     --count) COUNT="${2:?--count requires a number}"; shift ;;
     --symlink) SYMLINK=yes ;;
+    --force-production) FORCE=1 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -20,7 +24,7 @@ done
 if ! [[ "$COUNT" =~ ^[0-9]+$ ]] || (( COUNT < 1 || COUNT > 200 )); then
   echo "count must be between 1 and 200" >&2; exit 2
 fi
-[[ -f "$TARGET/wp-config.php" ]] && { echo "refusing a directory containing wp-config.php" >&2; exit 1; }
+refuse_production_path "$TARGET" "$FORCE"
 
 VICTIM="$TARGET/wp-content/plugins/victim-plugin/functions.php"
 DECOY="$TARGET/wp-content/plugins/victim-plugin/readme.txt"

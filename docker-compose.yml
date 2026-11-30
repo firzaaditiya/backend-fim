@@ -1,0 +1,31 @@
+# FIM for LOCAL DEVELOPMENT ONLY: backend + dashboard on one machine.
+#
+#   docker compose up --build        # then open http://localhost:8088
+#   docker compose down              # stop (data volumes are kept)
+#   docker compose down -v           # stop and delete all data
+#
+# The production server does not use Docker and must not be switched to it:
+# FIM runs there as a systemd service (deploy/install.sh, docs/DEPLOY.md).
+#
+# Expects the dashboard repository next to this one (../frontend-fim).
+name: fim
+
+services:
+  backend:
+    build: .
+    volumes:
+      - fim-data:/data
+      - fim-watch:/watch
+    restart: unless-stopped
+
+  dashboard:
+    build: ../frontend-fim
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  fim-data:
+  fim-watch:

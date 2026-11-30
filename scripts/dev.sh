@@ -5,6 +5,9 @@
 #   FIM_DEV_PORT=9090 scripts/dev.sh
 #   FIM_DEV_ROOT="$HOME/fim-demo" scripts/dev.sh
 #
+# Production paths (/var/www/html, /opt/fim*) and directories inside a
+# WordPress install are refused; --force-production overrides.
+#
 # FIM_DEV_ROOT holds everything: the sample site that is watched (www/,
 # copied from scripts/demo-site), config.json, the ledger database and the
 # built binary. Delete it to start over. Create the first admin account on
@@ -17,6 +20,8 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="${FIM_DEV_ROOT:-$repo/.run}"
 port="${FIM_DEV_PORT:-8080}"
+source "$repo/scripts/lib/guard.sh"
+refuse_production_path "$root" "$([[ ${1:-} == --force-production ]] && echo 1 || echo 0)"
 
 # Non-login shells (wsl.exe -e ...) often lack the Go install directory.
 command -v go >/dev/null || PATH="$HOME/.local/go/bin:/usr/local/go/bin:$PATH"

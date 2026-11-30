@@ -84,6 +84,25 @@ func New(dbPath string) (*Ledger, error) {
 	return &Ledger{db: db, maxMetricEntries: maxMetricEntries}, nil
 }
 
+// OpenReadOnly membuka database yang sudah ada tanpa menulis apa pun (tanpa
+// membuat bucket, tanpa chmod). Dipakai fim-verify --db untuk memeriksa
+// salinan cadangan sebelum dipulihkan. Bbolt mengunci berkas, jadi daemon
+// yang memakai berkas yang sama harus dihentikan lebih dulu; bila tidak,
+// pembukaan gagal setelah timeout.
+func OpenReadOnly(dbPath string) (*Ledger, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, err
+	}
+	db, err := bolt.Open(dbPath, 0o600, &bolt.Options{
+		Timeout:  2 * time.Second,
+		ReadOnly: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to open database read-only: %w", err)
+	}
+	return &Ledger{db: db, maxMetricEntries: maxMetricEntries}, nil
+}
+
 func (l *Ledger) Close() error {
 	return l.db.Close()
 }

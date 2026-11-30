@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Harmless change scenarios for a live FIM demo (Linux / WSL).
 #
-#   scripts/demo-attack.sh <scenario> [site-relative path]
+#   scripts/demo-attack.sh <scenario> [site-relative path] [--force-production]
 #
 # Changes files in the demo site started by scripts/dev.sh (or by
 # scripts\demo.ps1 -Linux on Windows), so the next scan cycle (at most 30
@@ -20,6 +20,13 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$repo/scripts/lib/guard.sh"
+force=0
+args=()
+for a in "$@"; do
+  if [[ $a == --force-production ]]; then force=1; else args+=("$a"); fi
+done
+set -- "${args[@]+"${args[@]}"}"
 root="${FIM_DEV_ROOT:-$repo/.run}"
 site="$root/www"
 
@@ -41,6 +48,7 @@ require_writable() {
 }
 
 if [[ $scenario == help ]]; then usage; exit 0; fi
+refuse_production_path "$site" "$force"
 [[ -f $site/index.php ]] || fail "Demo site not found in $site. Start the demo first (scripts/dev.sh)."
 
 case $scenario in

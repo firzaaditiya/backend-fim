@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -268,5 +269,42 @@ func TestWriteConfigIsAtomicAndPrivate(t *testing.T) {
 		if info.Mode().Perm() != 0o600 {
 			t.Fatalf("mode = %04o, want 0600", info.Mode().Perm())
 		}
+	}
+}
+
+// TestExampleConfigCoversEveryKey memastikan data/config.example.json memuat
+// setiap kunci config.json, sehingga instalasi baru (install.sh menyalin
+// contoh ini) melihat semua setelan, termasuk exclude_globs. Kunci turunan
+// runtime yang tidak pernah diisi operator dikecualikan.
+func TestExampleConfigCoversEveryKey(t *testing.T) {
+	runtimeOnly := map[string]bool{
+		"telegram_token_from_env":   true,
+		"telegram_chat_id_from_env": true,
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "data", "config.example.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example map[string]json.RawMessage
+	if err := json.Unmarshal(data, &example); err != nil {
+		t.Fatal(err)
+	}
+	typ := reflect.TypeOf(Config{})
+	for i := 0; i < typ.NumField(); i++ {
+		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+		if name == "" || name == "-" || runtimeOnly[name] {
+			continue
+		}
+		if _, ok := example[name]; !ok {
+			t.Errorf("config.example.json is missing %q", name)
+		}
+	}
+
+	var globs []string
+	if err := json.Unmarshal(example["exclude_globs"], &globs); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(globs, ",") != strings.Join(DefaultExcludeGlobs, ",") {
+		t.Errorf("example exclude_globs = %v, want the defaults %v", globs, DefaultExcludeGlobs)
 	}
 }
