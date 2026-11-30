@@ -361,7 +361,7 @@ Branch `release/1.8.0` di kedua repo. Commit kecil per butir.
 | Butir | Perubahan | Berkas |
 | --- | --- | --- |
 | A-02 | Panel `status`; bila gagal, *Terakhir diverifikasi* = "Status tidak diketahui" + tombol coba lagi (kunci `dash.verifyStatusUnknown`, ID/EN) | `src/pages/DashboardPage.tsx`, `src/lib/i18n.tsx` |
-| A-03 | 85 baris 10–11 px → `text-xs` (isi tabel, teks bantuan, notice, baris detail; hint dan deskripsi di `ui.tsx`). Tetap: semua 9 px, label uppercase, tombol, badge, `Layout.tsx` (sidebar). Warna, token, dan layout tidak berubah | `src/pages/*.tsx`, `src/components/ui.tsx` |
+| A-03 | 85 baris 10–11 px → `text-xs` (isi tabel, teks bantuan, notice, baris detail; hint dan keterangan di `ui.tsx`). Tetap: semua 9 px, label uppercase, tombol, badge, `Layout.tsx` (sidebar). Warna, token, dan layout tidak berubah | `src/pages/*.tsx`, `src/components/ui.tsx` |
 | B-06 | Vitest 5 + Testing Library + jsdom (dev); 25 tes: `apiErrorInfo`, `apiErrorMessage` (ID dan EN, dibandingkan dengan kamus asli), `PanelError`, `LiveUptime` (dipindah tanpa perubahan ke berkasnya sendiri) | `vitest.config.ts`, `src/test/setup.ts`, `src/**/*.test.tsx`, `src/components/LiveUptime.tsx` |
 | B-17 | `export` dihapus dari `ReleaseResult`, `FormatLang`, `UserRole` (tipenya tetap dipakai di berkasnya); `ApiErrorInfo` tetap publik dengan komentar | `src/lib/*.ts(x)` |
 | B-18 | `npm audit fix`: hanya rantai ESLint berubah; `npm audit` = 0 | `package-lock.json` |
