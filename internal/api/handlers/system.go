@@ -38,7 +38,10 @@ import (
 // kode mati.
 // 1.7.1 = /healthz tidak lagi menyebut versi, skrip demo lokal satu
 // perintah (Windows native atau backend di WSL), dan panduan deploy.
-const AppVersion = "1.7.1"
+// 1.8.0 = issuer "fim-ipl" dan header X-FIM-IPL-* dihapus, fim-verify
+// --anchor/--db, restore-db.sh, install.sh dengan tes + rollback, CI, dan
+// Docker untuk pengembangan lokal.
+const AppVersion = "1.8.0"
 
 // SystemHandler menyajikan informasi runtime yang aman untuk ditampilkan di UI.
 // Tidak ada secret, path data, atau kredensial yang dikembalikan.
