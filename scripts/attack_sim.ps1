@@ -2,17 +2,32 @@
 .SYNOPSIS
   Safe FIM attack simulator for Windows.
 .DESCRIPTION
-  Creates harmless marker-only files. It never executes commands, contacts a
-  C2, or runs against a directory containing wp-config.php by default.
+  Creates harmless marker-only files. It never executes commands or contacts
+  a C2. Production paths (var\www\html, opt\fim*, also through \\wsl$) and
+  directories inside a WordPress install (wp-config.php in the directory or
+  a parent) are refused unless -ForceProduction is given.
 #>
 param(
   [Parameter(Mandatory=$true)][string]$TargetDir,
   [switch]$Spread,
   [int]$Count = 20,
-  [switch]$Symlink
+  [switch]$Symlink,
+  [switch]$ForceProduction
 )
 $ErrorActionPreference = 'Stop'
-if (Test-Path (Join-Path $TargetDir 'wp-config.php')) { throw 'Refusing a directory containing wp-config.php.' }
+if (-not $ForceProduction) {
+  $full = [System.IO.Path]::GetFullPath($TargetDir)
+  if ($full -match '(^|[\\/])(var[\\/]www[\\/]html|opt[\\/]fim(-ipl)?)([\\/]|$)') {
+    throw "Refusing production path $full (use -ForceProduction only if you really mean it)."
+  }
+  $dir = $full
+  while ($dir) {
+    if (Test-Path -LiteralPath (Join-Path $dir 'wp-config.php')) {
+      throw "Refusing $full`: inside a WordPress install ($dir)."
+    }
+    $dir = Split-Path -Parent $dir
+  }
+}
 if ($Count -lt 1 -or $Count -gt 200) { throw '-Count must be between 1 and 200.' }
 $victim = Join-Path $TargetDir 'wp-content\plugins\victim-plugin\functions.php'
 $decoy = Join-Path $TargetDir 'wp-content\plugins\victim-plugin\readme.txt'
