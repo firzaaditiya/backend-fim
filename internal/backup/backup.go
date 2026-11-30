@@ -321,18 +321,13 @@ func formatCaption(label, filename string, exp *ledger.LedgerExport) string {
 	)
 }
 
-// Header webhook. WebhookHeaderPrefix adalah nama resmi sejak v1.7.0;
-// legacyWebhookHeaderPrefix (v1.6.0 dan sebelumnya) ikut dikirim dengan
-// nilai yang sama agar penerima lama tetap bisa memverifikasi tanda tangan
-// selama masa transisi. Hapus salinan legacy di v1.8.0.
-const (
-	WebhookHeaderPrefix       = "X-FIM-"
-	legacyWebhookHeaderPrefix = "X-FIM-IPL-"
-)
+// WebhookHeaderPrefix adalah awalan header webhook (X-FIM-File,
+// X-FIM-Timestamp, X-FIM-Signature). Salinan X-FIM-IPL-* dari masa transisi
+// v1.7.x tidak lagi dikirim sejak v1.8.0.
+const WebhookHeaderPrefix = "X-FIM-"
 
 func setWebhookHeader(req *http.Request, name, value string) {
 	req.Header.Set(WebhookHeaderPrefix+name, value)
-	req.Header.Set(legacyWebhookHeaderPrefix+name, value)
 }
 
 func (m *Manager) postWebhook(url, filename string, payload []byte) error {

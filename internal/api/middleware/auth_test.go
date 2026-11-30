@@ -204,7 +204,7 @@ func TestParseClaimsIssuer(t *testing.T) {
 		want   bool
 	}{
 		{tokenIssuer, true},
-		{legacyTokenIssuer, true}, // token v1.6.0 tetap berlaku sampai kedaluwarsa
+		{"fim-ipl", false}, // issuer v1.6.0 tidak lagi diterima sejak v1.8.0
 		{"", false},
 		{"someone-else", false},
 	}
