@@ -11,8 +11,13 @@
   "watch_paths": [
     "/var/www/html"
   ],
+  "exclude_globs": [
+    "wp-content/cache/**",
+    "wp-content/upgrade/**"
+  ],
   "scan_interval_sec": 120,
   "worker_count": 4,
+  "monitoring_enabled": false,
   "telegram_token": "",
   "telegram_chat_id": "",
   "backup_webhook_url": "",
