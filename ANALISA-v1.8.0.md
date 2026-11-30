@@ -1,8 +1,12 @@
-# Analisa FIM v1.8.0 — Fase 0 dan Fase 1
+# Analisa FIM v1.8.0
 
-Dasar: backend `551b36a` (v1.7.1), frontend `3f4cee4` (v1.7.1). Dokumen
-ini hanya analisis: **belum ada perubahan kode**. Butir bertanda
-**MENUNGGU KEPUTUSAN** tidak dikerjakan sebelum disetujui.
+Dasar: backend `551b36a` (v1.7.1), frontend `3f4cee4` (v1.7.1).
+
+**Status: Fase 1 disetujui (K-1–K-9, 30 November 2026); Fase 2 dan Fase 3
+selesai** di branch `release/1.8.0`. Hasilnya ada di bagian *Fase 2* dan
+*Fase 3* di akhir dokumen; bagian di antaranya adalah analisis Fase 1
+seperti saat disetujui (butir bertanda MENUNGGU KEPUTUSAN sudah
+diputuskan sesuai rekomendasi).
 
 Nomor butir mengikuti daftar final (A-xx, B-xx). Butir C-01–C-06 di luar
 cakupan repository ini dan tidak dibahas.
@@ -37,7 +41,7 @@ Koreksi nama yang disebut di daftar sudah dicocokkan dengan kode:
 `scanner.MinIntervalSec`/`MaxIntervalSec`. Worker pool hashing masih
 dipakai; hanya langkah compare yang sekuensial.
 
-## Keputusan yang dibutuhkan
+## Keputusan (semua disetujui sesuai rekomendasi)
 
 | No. | Keputusan | Rekomendasi |
 | --- | --- | --- |
@@ -325,5 +329,75 @@ ditulis aplikasi (diverifikasi dengan database lama).
 - **Nama branch dan tag sama (K-8).** Branch `v1.8.0` dan tag `v1.8.0`
   membuat `git checkout v1.8.0` dan `git push origin v1.8.0` ambigu; hal
   yang sama terjadi pada v1.7.0 dan harus dibereskan dengan menghapus
-  branch. Branch `v1.8.0` saat ini hanya lokal dan belum di-push.
-- Fase 3 (gerbang rilis) dicatat di dokumen ini setelah Fase 2.
+  branch. Diputuskan: branch `release/1.8.0`.
+
+---
+
+## Fase 2 — Perubahan yang dikerjakan
+
+Branch `release/1.8.0` di kedua repo. Commit kecil per butir.
+
+### Backend
+
+| Butir | Perubahan | Berkas |
+| --- | --- | --- |
+| B-08 | Issuer `fim-ipl` ditolak; header `X-FIM-IPL-*` tidak dikirim; tes disesuaikan | `internal/api/middleware/auth.go`, `auth_test.go`, `internal/backup/backup.go`, `backup_test.go` |
+| B-12, A-05 | `fim-verify --anchor`, `fim-verify --db` (read-only; digest baseline dilaporkan sebagai informasi); `ledger.OpenReadOnly`; 11 kasus tes | `cmd/verify/main.go`, `cmd/verify/main_test.go`, `internal/ledger/ledger.go` |
+| A-05 | `deploy/restore-db.sh`: verifikasi salinan → stop → simpan database lama → pasang → healthz → kembalikan bila gagal. Bisa dipakai di unit `fim-ipl` lewat `FIM_SERVICE`, `FIM_DB_PATH`, `FIM_VERIFY` | `deploy/restore-db.sh` |
+| B-02, B-14 | `install.sh`: `go vet` + `go test` sebelum build dari sumber; cadangan binary (3 terbaru); rollback binary **dan unit** bila healthz tidak menjawab dalam 30 detik; `fim-verify` ikut dipasang | `deploy/install.sh` |
+| B-03 | `override.conf` yang berbeda dilaporkan dengan `diff`; migrasi membatalkan pemindahan, pemilik data, dan path `config.json` bila gagal, lalu menjalankan `fim-ipl` lagi; rollback manual dicetak; komentar kondisi dry run | `deploy/install.sh`, `deploy/migrate-from-fim-ipl.sh` |
+| Temuan baru | `install.sh` lama menulis ulang `ReadWritePaths` ke `/var/www/html` pada upgrade tanpa `FIM_WATCH_PATH`; host dengan watch path lain gagal start (`226/NAMESPACE`). Sekarang nilai unit terpasang dipertahankan. Ditemukan saat menguji rollback | `deploy/install.sh` |
+| B-04 | `exclude_globs` dan `monitoring_enabled` di contoh; tes kunci contoh vs struct `Config` | `data/config.example.json`, `internal/config/config_test.go` |
+| B-15 | `.env`, `.env.*`, `*.env` di-ignore, kecuali `deploy/fim.env.example` | `.gitignore` |
+| B-13 | `scripts/lib/guard.sh` (path produksi sesudah `realpath`, termasuk lewat symlink; `wp-config.php` di direktori atau induknya; `--force-production`) dipakai `dev.sh`, `demo-attack.sh`, `attack_sim.sh`; padanannya di `attack_sim.ps1` (`-ForceProduction`). `demo.ps1`, `dev.ps1`, `demo-attack.ps1` hanya memakai `.run` atau `~/fim-demo` | `scripts/` |
+| B-11 | bbolt 1.4.3 → 1.5.0; database tulisan 1.4.3 terbuka dengan head hash dan digest baseline yang sama. testify, cobra, pflag tidak ada di `go.mod` (hanya graf modul dependensi) dan tidak dipaksa naik | `go.mod`, `go.sum` |
+| B-05, B-10 | CI: gofmt, vet, build, test, `-race`, govulncheck v1.10.0, staticcheck v0.8.2, deadcode v0.53.0, `bash -n` | `.github/workflows/ci.yml` |
+| B-19 | `Dockerfile` (user non-root, situs contoh sebagai volume `/watch`), `docker-compose.yml` (dasbor di `127.0.0.1:8088`), `docker/entrypoint.sh`; peringatan tertulis bahwa produksi tidak memakai Docker | `Dockerfile`, `docker-compose.yml`, `docker/`, `.dockerignore` |
+| B-16 | Penanda bahwa produksi menyajikan dasbor dengan PM2 `:3001`; Nginx statis = alternatif untuk host baru | `README*.md`, `docs/DEPLOY*.md`, `deploy/nginx/fim.conf` (dirujuk README) |
+| Dokumen | README ID/EN (Docker, `fim-verify`, restore, install, migrasi, CI), `docs/DEPLOY*.md` (restore untuk operator, urutan migrasi aman, upgrade), `CHANGELOG.md`, `AppVersion` 1.8.0 | — |
+
+### Frontend
+
+| Butir | Perubahan | Berkas |
+| --- | --- | --- |
+| A-02 | Panel `status`; bila gagal, *Terakhir diverifikasi* = "Status tidak diketahui" + tombol coba lagi (kunci `dash.verifyStatusUnknown`, ID/EN) | `src/pages/DashboardPage.tsx`, `src/lib/i18n.tsx` |
+| A-03 | 85 baris 10–11 px → `text-xs` (isi tabel, teks bantuan, notice, baris detail; hint dan deskripsi di `ui.tsx`). Tetap: semua 9 px, label uppercase, tombol, badge, `Layout.tsx` (sidebar). Warna, token, dan layout tidak berubah | `src/pages/*.tsx`, `src/components/ui.tsx` |
+| B-06 | Vitest 5 + Testing Library + jsdom (dev); 25 tes: `apiErrorInfo`, `apiErrorMessage` (ID dan EN, dibandingkan dengan kamus asli), `PanelError`, `LiveUptime` (dipindah tanpa perubahan ke berkasnya sendiri) | `vitest.config.ts`, `src/test/setup.ts`, `src/**/*.test.tsx`, `src/components/LiveUptime.tsx` |
+| B-17 | `export` dihapus dari `ReleaseResult`, `FormatLang`, `UserRole` (tipenya tetap dipakai di berkasnya); `ApiErrorInfo` tetap publik dengan komentar | `src/lib/*.ts(x)` |
+| B-18 | `npm audit fix`: hanya rantai ESLint berubah; `npm audit` = 0 | `package-lock.json` |
+| B-05 | CI: `npm ci`, lint, test, build, `npm audit --omit=dev` | `.github/workflows/ci.yml` |
+| B-19 | `Dockerfile` dasbor + `docker/nginx.conf` (`Host $http_host` agar port ikut dibandingkan dengan Origin) | `Dockerfile`, `docker/`, `.dockerignore` |
+| Dokumen | README ID/EN (tes, Docker, PM2 produksi, audit 0), `CHANGELOG.md`, `KRITIK-UI-UX.md` (U-04 selesai, U-08 ditunda), versi 1.8.0 | — |
+
+A-04 (kartu di ponsel) tidak dikerjakan sesuai K-2.
+
+## Fase 3 — Gerbang rilis
+
+| Gerbang | Hasil |
+| --- | --- |
+| `go build ./...`, `go vet ./...` | Lulus (Linux/WSL dan Windows) |
+| `gofmt -l` | Kosong (0 berkas, salinan bersih dari `git archive`) |
+| `go test ./...` | 14 paket ok, 0 gagal (Linux, Windows, dan sebagai root) |
+| `go test -race ./...` | 14 paket ok, 0 gagal (Linux) |
+| `govulncheck ./...` | No vulnerabilities found (go1.26.11) |
+| `staticcheck`, `deadcode` | Kosong |
+| `bash -n` semua skrip shell | Lulus |
+| `npm ci`, `npm run lint`, `npm run build` | Lulus |
+| `npm test` | 2 berkas, 25 tes lulus |
+| `npm audit --omit=dev` / `npm audit` | 0 / 0 |
+| CI GitHub Actions di `release/1.8.0` | Hijau di kedua repo (backend run 46342677442, frontend run 46342682189), dan diulang untuk commit dokumen ini |
+| Uji skrip deploy (WSL, root, systemd, salinan lokal; bukan `/var/www/html`) | 36/36 lulus: instal dari sumber dengan tes, rollback binary rusak, watch path dipertahankan, cadangan maks. 3, laporan drift `override.conf`, restore (cadangan rusak ditolak, jangkar salah ditolak, restore dengan jangkar benar, pemilik tetap, rantai valid, head = head cadangan), migrasi (dry run, gagal di tengah → semua dikembalikan dan `fim-ipl` jalan lagi, migrasi berhasil, `install.sh` sesudahnya sehat, login) |
+| Restore dari cadangan di salinan (A-05) | Lulus (bagian dari uji di atas) |
+| Docker lokal | `docker compose up --build`: healthz 200, dasbor 200, setup + login + baseline + monitoring, webshell penanda → `CREATED`, berkas `----------`, baca ditolak, rantai valid |
+| UI di browser (demo lokal) | Dashboard dan Audit Trail dengan huruf 12 px, tema sama; backend dimatikan → *Terakhir diverifikasi* = "Status tidak diketahui" |
+| `fim-ipl`/`FIM-IPL` di string pengguna | Tidak ada; hanya di komentar yang menjelaskan penghapusannya |
+| Tag `v1.8.0` | Dibuat lokal di kedua repo, **belum di-push** |
+
+## Menunggu keputusan
+
+1. Merge `release/1.8.0` ke `main` dan push tag `v1.8.0` di kedua repo.
+2. Deploy ke produksi (pekerjaan operator, bukan repo): A-01 dulu, lalu
+   cadangan `fim.db`, lalu migrasi unit (`docs/DEPLOY.md` bagian 9).
+   `install.sh` menolak berjalan selama unit `fim-ipl` masih ada, jadi
+   v1.8.0 hanya bisa dipasang lewat `install.sh` sesudah migrasi.
+3. Di luar repo dan tetap terbuka: A-01, A-06, A-07, B-07, B-09.
