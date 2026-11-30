@@ -14,6 +14,12 @@ https://fim.<domain>/api/      → backend FIM 127.0.0.1:8080 (systemd: fim)
 Binary backend dan dasbor di-build di laptop, lalu disalin ke server.
 Server hanya butuh Git, Nginx, dan Certbot: tidak perlu Go maupun Node.
 
+> **Server produksi yang sudah berjalan** masih memakai unit v1.6.0
+> `fim-ipl` dan menyajikan dasbor dengan PM2 (`:3001`) di balik proxy yang
+> ada. Panduan ini untuk host baru; server lama dimigrasikan lewat
+> bagian 9, dan penggantian PM2 dengan Nginx statis (bagian 4) bersifat
+> opsional.
+
 ## Isi
 
 1. [Prasyarat](#1-prasyarat)
@@ -47,9 +53,10 @@ Server hanya butuh Git, Nginx, dan Certbot: tidak perlu Go maupun Node.
 Di Windows (PowerShell), dari folder `backend-fim`:
 
 ```powershell
-git checkout v1.7.1
+git checkout v1.8.0
 $env:GOOS = 'linux'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
 go build -trimpath -ldflags='-s -w' -o fim ./cmd/server
+go build -trimpath -ldflags='-s -w' -o fim-verify ./cmd/verify
 Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED
 ```
 
@@ -59,7 +66,7 @@ di server (`x86_64` = amd64, `aarch64` = arm64).
 Dari folder `frontend-fim`:
 
 ```powershell
-git checkout v1.7.1
+git checkout v1.8.0
 npm.cmd ci
 npm.cmd run build        # hasil: dist\
 ```
@@ -67,7 +74,7 @@ npm.cmd run build        # hasil: dist\
 Salin keduanya ke server (ganti `user@vps`):
 
 ```powershell
-scp fim user@vps:~/fim
+scp fim fim-verify user@vps:~/
 scp -r dist user@vps:~/fim-dashboard
 ```
 
@@ -79,11 +86,11 @@ sudo apt install -y git nginx curl rsync certbot python3-certbot-nginx
 
 git clone https://github.com/firzaaditiya/backend-fim.git
 cd backend-fim
-git checkout v1.7.1
+git checkout v1.8.0
 
-chmod +x ~/fim             # scp dari Windows tidak membawa izin eksekusi
-sudo FIM_BINARY=$HOME/fim FIM_WATCH_PATH=/var/www/html FIM_WEB_GROUP=www-data \
-  deploy/install.sh
+chmod +x ~/fim ~/fim-verify   # scp dari Windows tidak membawa izin eksekusi
+sudo FIM_BINARY=$HOME/fim FIM_VERIFY_BINARY=$HOME/fim-verify \
+  FIM_WATCH_PATH=/var/www/html FIM_WEB_GROUP=www-data deploy/install.sh
 ```
 
 `install.sh` menanyakan **password Super Admin** (8–72 karakter, tanpa
@@ -96,7 +103,8 @@ tanda kutip atau backslash) — catat di pengelola password. Username-nya
 - memasang unit `fim.service` (hanya `CAP_FOWNER`, filesystem read-only
   kecuali data dan watch path, memori maks. 256 MB, prioritas CPU/I/O
   rendah) lalu menjalankannya;
-- menunggu `http://127.0.0.1:8080/api/v1/healthz` menjawab.
+- memasang `/opt/fim/fim-verify` (pemeriksa ledger dan cadangan);
+- menunggu `http://127.0.0.1:8080/api/v1/healthz` menjawab sampai 30 detik.
 
 Periksa:
 
@@ -109,6 +117,10 @@ Backend hanya mendengarkan `127.0.0.1`; port 8080 tidak perlu dibuka di
 firewall.
 
 ## 4. Nginx dan HTTPS
+
+Untuk host baru. Server yang sudah menyajikan dasbor lewat PM2 `:3001`
+di balik proxy boleh tetap begitu; cukup salin `dist/` baru ke folder yang
+disajikan PM2.
 
 ```bash
 sudo mkdir -p /var/www/fim-dashboard
@@ -181,16 +193,56 @@ journalctl -u fim -f              # log langsung
 journalctl -u fim --since today
 ```
 
-**Cadangan database**
+**Cadangan database** (mis. seminggu sekali dan sebelum upgrade)
 
 ```bash
 sudo systemctl stop fim
-sudo cp /opt/fim/data/fim.db /root/fim-$(date +%F).db
+sudo cp -p /opt/fim/data/fim.db /root/fim-$(date +%F).db
 sudo systemctl start fim
 ```
 
+Cadangan harian yang dikirim ke Telegram/webhook adalah **ekspor JSON
+ledger**: bukti untuk diperiksa, tidak bisa dipakai memulihkan database
+(tidak berisi baseline dan akun). Yang dipulihkan adalah salinan `fim.db`
+di atas.
+
+**Memulihkan database dari cadangan** (bila `fim.db` rusak atau hilang)
+
+1. Pilih berkas cadangan terbaru, mis. `/root/fim-2026-11-30.db`.
+2. Bila ada, ambil head hash terakhir dari caption backup Telegram.
+3. Jalankan dari folder `backend-fim`:
+
+   ```bash
+   sudo deploy/restore-db.sh --anchor <head-hash> /root/fim-2026-11-30.db
+   ```
+
+   Tanpa head hash: `sudo deploy/restore-db.sh /root/fim-2026-11-30.db`.
+4. Baca hasilnya:
+   - `VALID` lalu `restored; healthy` — selesai. Masuk ke dasbor,
+     **Audit Trail → Verifikasi ledger** harus *Chain intact*.
+   - `the backup failed verification; nothing was changed` — cadangan itu
+     rusak atau tidak cocok dengan head hash; tidak ada yang diubah. Coba
+     cadangan yang lebih lama.
+   - `restore undone` — service tidak mau jalan dengan cadangan itu;
+     database sebelumnya sudah dikembalikan. Lihat
+     `journalctl -u fim -n 50`.
+5. Database yang diganti tetap ada sebagai
+   `/opt/fim/data/fim.db.before-restore-<waktu>`; hapus bila sudah tidak
+   diperlukan.
+
+`BASELINE: peringatan, tidak cocok` hanya informasi: baseline belum
+diperbarui sesudah perubahan sah. Bila perlu, perbarui baseline lewat
+mode maintenance sesudah restore.
+
+Server yang masih memakai unit `fim-ipl` (belum migrasi):
+
+```bash
+sudo FIM_SERVICE=fim-ipl FIM_DB_PATH=/opt/fim-ipl/data/fim.db FIM_VERIFY=$HOME/fim-verify \
+  deploy/restore-db.sh /root/fim-2026-11-30.db
+```
+
 Ekspor ledger tanpa menghentikan daemon: **Audit Trail → Export JSON**;
-periksa dengan `cmd/verify` (lihat README).
+periksa dengan `/opt/fim/fim-verify --anchor <head-hash> <ekspor.json>`.
 
 ## 8. Upgrade
 
@@ -200,30 +252,43 @@ ke server, lalu:
 ```bash
 cd ~/backend-fim
 git fetch --tags && git checkout <tag baru>
-chmod +x ~/fim
-sudo FIM_BINARY=$HOME/fim deploy/install.sh        # data dan fim.env tidak ditimpa
+chmod +x ~/fim ~/fim-verify
+sudo FIM_BINARY=$HOME/fim FIM_VERIFY_BINARY=$HOME/fim-verify deploy/install.sh
 sudo rsync -a --delete ~/fim-dashboard/ /var/www/fim-dashboard/
 ```
 
+Data, `fim.env`, `config.json`, watch path, dan grup web yang terpasang
+tidak berubah. Binary lama disimpan sebagai `/opt/fim/fim.bak-<waktu>`;
+bila binary baru tidak sehat dalam 30 detik, `install.sh` mengembalikan
+binary dan unit lama lalu berhenti dengan pesan `upgrade rolled back`.
+
 ## 9. Migrasi dari v1.6.0 (`fim-ipl`)
 
-Server yang masih menjalankan unit `fim-ipl`:
+Server yang masih menjalankan unit `fim-ipl`. Urutan aman:
 
 ```bash
 cd ~/backend-fim
-sudo deploy/migrate-from-fim-ipl.sh            # dry run: tampilkan rencana
-sudo deploy/migrate-from-fim-ipl.sh --apply    # cadangkan ke /root/fim-migration-<waktu>/, pindahkan data
-chmod +x ~/fim
-sudo FIM_BINARY=$HOME/fim deploy/install.sh
+sudo systemctl stop fim-ipl && sudo cp -p /opt/fim-ipl/data/fim.db /root/fim-pre-migration.db
+sudo systemctl start fim-ipl                    # 1. cadangan
+sudo deploy/migrate-from-fim-ipl.sh             # 2. dry run: baca rencananya
+sudo deploy/migrate-from-fim-ipl.sh --apply     # 3. migrasi
+chmod +x ~/fim ~/fim-verify
+sudo FIM_BINARY=$HOME/fim FIM_VERIFY_BINARY=$HOME/fim-verify FIM_WATCH_PATH=/var/www/html deploy/install.sh   # 4.
+curl -s http://127.0.0.1:8080/api/v1/healthz    # 5. verifikasi: healthz, login, Verifikasi ledger
 ```
+
+Bila langkah 3 gagal di tengah, skrip membatalkan pemindahan yang sudah
+terjadi dan menjalankan `fim-ipl` lagi. Bila langkah 4 gagal, `install.sh`
+mengembalikan binary sebelumnya. Langkah rollback manual sesudah migrasi
+berhasil dicetak di akhir langkah 3.
 
 Ledger, baseline, sesi, dan pengaturan dibawa apa adanya. Bila `fim.env`
 lama tidak memuat `FIM_ADMIN_PASSWORD` (admin dulu dibuat lewat halaman
 login), tambahkan baris itu ke `/etc/fim/fim.env` sebelum `install.sh`;
 tanpa itu daemon menolak start karena `FIM_REQUIRE_EXTERNAL_SECRETS=1`.
 
-Bila dasbor lama disajikan lewat `pm2 serve`, ganti dengan Nginx statis
-(bagian 4), lalu `pm2 delete fim-dashboard && pm2 save`.
+Dasbor yang disajikan lewat PM2 boleh tetap begitu. Bila ingin pindah ke
+Nginx statis (opsional): bagian 4, lalu `pm2 delete fim-dashboard && pm2 save`.
 
 ## 10. Bila terjadi masalah
 
@@ -237,6 +302,9 @@ Bila dasbor lama disajikan lewat `pm2 serve`, ganti dengan Nginx statis
 | `fim` tidak start setelah migrasi | `FIM_ADMIN_PASSWORD` tidak ada di `fim.env` | Tambahkan, `sudo systemctl restart fim` |
 | Banyak karantina setelah update plugin | Lupa mode maintenance | Tinjau, lepaskan yang sah, perbarui baseline (bagian 7) |
 | `healthz` tidak menjawab | Daemon mati | `journalctl -u fim -n 50` |
+| `install.sh`: `upgrade rolled back` | Binary baru gagal start | Binary lama sudah berjalan lagi; baca `journalctl -u fim -n 50` |
+| `install.sh`: `tests failed` | Tes gagal saat build dari sumber | Tidak ada yang dipasang; laporkan keluarannya |
+| `install.sh`: `differs from the repository version` | `override.conf` diubah manual | Bandingkan `diff` yang dicetak; sesuaikan bila perlu |
 
 ## 11. Menghapus FIM
 

@@ -2,7 +2,7 @@
 
 [Bahasa Indonesia](README.md)
 
-**Version 1.7.1** — single source of truth: `AppVersion` in
+**Version 1.8.0** — single source of truth: `AppVersion` in
 `internal/api/handlers/system.go`; visible only to signed-in users (System
 page, `GET /api/v1/system/info`).
 
@@ -10,6 +10,7 @@ page, `GET /api/v1/system/info`).
 | --- | --- |
 | [docs/DEMO.en.md](docs/DEMO.en.md) | Live demo on Windows 11, one command, step by step |
 | [docs/DEPLOY.en.md](docs/DEPLOY.en.md) | Production install on an Ubuntu VPS + WordPress + Nginx |
+| [CHANGELOG.md](CHANGELOG.md) | Changes per version |
 
 FIM (File Integrity Monitoring) is a daemon and REST API that guards the
 file integrity of one WordPress web server. The daemon scans the web
@@ -85,7 +86,7 @@ Fixed design decisions:
 | --- | --- |
 | Go | 1.26.11 (`toolchain` in `go.mod`; with `GOTOOLCHAIN=auto`, Go ≥ 1.21 downloads it) |
 | Production OS | Linux (tested on Ubuntu 24.04). Windows is for development only: quarantine becomes a best-effort ReadOnly attribute |
-| Dependencies | `github.com/golang-jwt/jwt/v5` v5.3.1, `go.etcd.io/bbolt` v1.4.3, `golang.org/x/crypto` v0.59.0, `golang.org/x/sys` v0.50.0 |
+| Dependencies | `github.com/golang-jwt/jwt/v5` v5.3.1, `go.etcd.io/bbolt` v1.5.0, `golang.org/x/crypto` v0.59.0, `golang.org/x/sys` v0.50.0 |
 
 ## Running locally
 
@@ -132,8 +133,35 @@ go run ./cmd/server
 
 Check: `curl http://127.0.0.1:8080/api/v1/healthz`.
 
-`data/config.json`, `data/*.db` and `.run/` are in `.gitignore`; never
-commit them.
+`data/config.json`, `data/*.db`, `.run/` and `.env` files are in
+`.gitignore`; never commit them.
+
+The dev, demo and simulation scripts refuse `/var/www/html`, `/opt/fim`,
+`/opt/fim-ipl` (and everything below them, also through symlinks) and any
+directory inside a WordPress install (`wp-config.php` in the directory or
+a parent), unless given `--force-production` / `-ForceProduction`.
+
+### Docker (local development only)
+
+Docker is **not used on the production server**, and the production
+server must not be switched to it; there FIM runs as a systemd service
+(`deploy/install.sh`). Docker is just another way to run the backend and
+dashboard on a laptop. The frontend repository must be at
+`../frontend-fim`.
+
+```bash
+docker compose up --build     # open http://localhost:8088
+docker compose down           # stop; data stays in the volumes
+docker compose down -v        # stop and delete all data
+```
+
+The backend runs as a non-root user with the sample site
+`scripts/demo-site` as its watch path (`/watch` in the container), a
+30-second interval and `chmod 000` quarantine. To change a watched file:
+
+```bash
+docker compose exec -u fim backend sh -c 'echo "<?php // test" > /watch/wp-content/uploads/test.php'
+```
 
 ## First-time setup
 
@@ -288,13 +316,24 @@ and in the caption of every Telegram backup. Compare the head hash in
 Telegram with the verification result; if they differ, blocks are
 missing.
 
-Standalone verification of an export file:
+Standalone verification with `fim-verify` (installed by `install.sh` as
+`/opt/fim/fim-verify`):
 
 ```bash
 go build -o fim-verify ./cmd/verify
-./fim-verify fim-ledger-export.json
-# exit 0 = intact, 1 = broken/empty, 2 = wrong usage or unreadable file
+./fim-verify fim-ledger-export.json                       # JSON export
+./fim-verify --anchor <head-hash> fim-ledger-export.json  # + compare with an anchor
+sudo systemctl stop fim
+sudo /opt/fim/fim-verify --db /opt/fim/data/fim.db        # the database itself
+sudo systemctl start fim
+# exit 0 = intact (and matching the anchor), 1 = broken, empty, or head
+# hash differs from the anchor, 2 = wrong usage / unreadable file
 ```
+
+`--anchor` compares the chain head with the head hash kept off the server
+(Telegram backup caption or alert); only this detects removed last blocks.
+`--db` opens the database read-only (the daemon must be stopped) and also
+reports the baseline digest for information.
 
 The backup webhook sends `X-FIM-File` and, when `FIM_WEBHOOK_SECRET` is
 set, `X-FIM-Timestamp` and
@@ -312,9 +351,14 @@ Files in `deploy/`:
   `IOSchedulingClass=idle`.
 - `fim.service.d/override.conf` — `FIM_COOKIE_SECURE=1`.
 - `fim.env.example` — sample `/etc/fim/fim.env`.
-- `install.sh` — automated install/upgrade.
-- `migrate-from-fim-ipl.sh` — migrates a v1.6.0 host.
-- `nginx/fim.conf` — Nginx site: static dashboard + `/api/` to the backend.
+- `install.sh` — automated install/upgrade with tests and rollback.
+- `restore-db.sh` — restores `fim.db` from a backup copy.
+- `migrate-from-fim-ipl.sh` — migrates a v1.6.0 host and undoes itself
+  when a step fails.
+- `nginx/fim.conf` — Nginx site: static dashboard + `/api/` to the backend,
+  for new hosts. **Production currently serves the dashboard with PM2
+  (`:3001`) behind the existing proxy**; static Nginx is an alternative,
+  not a required replacement.
 
 ### New install
 
@@ -324,12 +368,23 @@ cd backend-fim
 sudo FIM_WATCH_PATH=/var/www/html FIM_WEB_GROUP=www-data deploy/install.sh
 ```
 
-`install.sh` builds the binary (needs Go; or set `FIM_BINARY` to a
-prebuilt binary), creates the `fim` user, `/opt/fim/data`,
-`/etc/fim/fim.env` (random JWT secret; the Super Admin password is
-prompted for or taken from `FIM_ADMIN_PASSWORD`), a `config.json` for that
-watch path, installs the unit + drop-in with matching
-`ReadWritePaths`/`SupplementaryGroups`, then waits for `/api/v1/healthz`.
+`install.sh`:
+
+1. When building from source: `go vet` and `go test` first, then builds
+   `fim` and `fim-verify`. With `FIM_BINARY` (and optionally
+   `FIM_VERIFY_BINARY`) tests are not run on the server; CI runs them for
+   every tag.
+2. Creates the `fim` user, `/opt/fim/data`, `/etc/fim/fim.env` (random
+   JWT secret; the Super Admin password is prompted for or taken from
+   `FIM_ADMIN_PASSWORD`) and a `config.json` for that watch path.
+3. Installs the unit + drop-in with `ReadWritePaths`/`SupplementaryGroups`.
+   An upgrade without `FIM_WATCH_PATH`/`FIM_WEB_GROUP` keeps the installed
+   unit's values. An `override.conf` that differs from the repository is
+   reported with a `diff`, not overwritten.
+4. Keeps the running binary as `fim.bak-<time>` (three newest), installs
+   the new one and waits up to 30 seconds for `/api/v1/healthz`. If it is
+   not healthy, the previous binary and unit are restored and restarted.
+
 The script is safe to rerun for upgrades: `fim.env`, `config.json` and
 the database are never overwritten.
 
@@ -349,7 +404,7 @@ settings carry over unchanged.
 ```bash
 sudo deploy/migrate-from-fim-ipl.sh           # dry run: print the plan
 sudo deploy/migrate-from-fim-ipl.sh --apply   # run it
-sudo deploy/install.sh                         # install the v1.7.x binary + unit
+sudo deploy/install.sh                         # install the binary + unit (rolls back if unhealthy)
 ```
 
 The migration script stops `fim-ipl`, backs up the database, config,
@@ -357,7 +412,10 @@ The migration script stops `fim-ipl`, backs up the database, config,
 `/opt/fim-ipl` → `/opt/fim` and `/etc/fim-ipl` → `/etc/fim`, rewrites the
 absolute paths in `config.json`, and moves the drop-in directory as is.
 The old unit is kept as `fim-ipl.service.v160` to `diff` against the new
-one if it was edited by hand.
+one if it was edited by hand. If a step fails, the moves already made
+are undone, the data directory owner and the `config.json` paths are
+restored, and `fim-ipl` is started again. A successful run prints the
+manual rollback steps.
 
 If the old `fim.env` has no `FIM_ADMIN_PASSWORD` (the admin was created
 on the sign-in page), turn off `FIM_REQUIRE_EXTERNAL_SECRETS` in the
@@ -381,6 +439,35 @@ HTTPS is required in production because the session cookie is `Secure`.
 Behind Cloudflare Tunnel, do not overwrite `CF-Connecting-IP`; the backend
 uses it as the client IP when `FIM_TRUST_PROXY=1`.
 
+### Restoring the database
+
+The daily Telegram/webhook backups contain the **ledger JSON export**:
+evidence to verify, not a restore source (no baseline or accounts). A
+restore uses a **copy of `fim.db`**.
+
+Making a copy (the daemon stops briefly):
+
+```bash
+sudo systemctl stop fim
+sudo cp -p /opt/fim/data/fim.db /root/fim-$(date +%F).db
+sudo systemctl start fim
+```
+
+Restoring:
+
+```bash
+sudo deploy/restore-db.sh /root/fim-2026-11-30.db
+sudo deploy/restore-db.sh --anchor <head hash from Telegram> /root/fim-2026-11-30.db
+```
+
+The script checks the copy with `fim-verify --db` (refused when the chain
+is broken or the head hash differs from the anchor), stops the service,
+keeps the current database as `fim.db.before-restore-<time>`, puts the
+copy in place and waits for healthz. If the service is not healthy, the
+previous database goes back. For a host still on the v1.6.0 unit:
+`FIM_SERVICE=fim-ipl FIM_DB_PATH=/opt/fim-ipl/data/fim.db`. Operator steps
+are in [docs/DEPLOY.en.md](docs/DEPLOY.en.md) section 7.
+
 ### Shutdown
 
 `SIGTERM` runs, in order: close SSE streams → stop HTTP and wait for
@@ -403,6 +490,10 @@ POSIX permission and symlink tests are skipped (`t.Skip`) on Windows
 because the behaviour is Linux-specific; run the full suite on Linux
 before a release.
 
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs all of the above plus
+`staticcheck`, `deadcode` and `bash -n` on every push to `main`,
+`release/*` branches, tags and pull requests.
+
 `scripts/attack_sim.sh` (Linux) and `scripts/attack_sim.ps1` (Windows)
 create many harmless PHP marker files in the watch path to test detection
 and quarantine at volume. For one scenario per event type, use
@@ -423,28 +514,12 @@ and quarantine at volume. For one scenario per event type, use
   still be read). For a demo that matches the server, run the backend in
   WSL (`scripts\demo.ps1 -Linux`).
 
-## Changes in v1.7.1
+## Compatibility
 
-- `GET /api/v1/healthz` no longer includes a `version` field; the version
-  is only available to signed-in users through `GET /api/v1/system/info`.
-- On Windows, a quarantined (ReadOnly) file is no longer reported again as
-  `MODE_CHANGED` on the next cycle. That repeat report used to overwrite
-  the recorded original permissions, so a release left the file ReadOnly.
-- One-command demo scripts (`scripts/demo.ps1`, `demo-attack`,
-  `demo-tamper`), the sample site `scripts/demo-site`, and
-  `.gitattributes` (LF) so shell scripts from a Windows checkout run in
-  WSL/Linux.
-
-## Compatibility with v1.6.0
-
-- **JWT issuer** changed from `fim-ipl` to `fim`. Old tokens are accepted
-  until they expire (max. 24 hours), so upgrading does not force a new
-  sign-in.
-- **Webhook headers** are now `X-FIM-File`, `X-FIM-Timestamp`,
-  `X-FIM-Signature`. Copies named `X-FIM-IPL-*` with the same values are
-  still sent during the transition; update receivers to the new names.
-- Accepting the old issuer and sending the old header copies are
-  scheduled for removal in v1.8.0.
+Since v1.8.0 tokens with the `fim-ipl` issuer are refused and the
+`X-FIM-IPL-*` webhook headers are no longer sent; webhook receivers must
+read `X-FIM-File`, `X-FIM-Timestamp` and `X-FIM-Signature`. Full history:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
