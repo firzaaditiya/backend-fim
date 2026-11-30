@@ -37,8 +37,8 @@ readonly DROPIN=/etc/systemd/system/fim.service.d
 # installed unit: falling back to /var/www/html would break hosts that
 # watch another path (systemd refuses to start when a ReadWritePaths entry
 # does not exist).
-installed_rw="$(sed -n 's/^ReadWritePaths=//p' "$UNIT" 2>/dev/null | head -n 1 || true)"
-installed_group="$(sed -n 's/^SupplementaryGroups=//p' "$UNIT" 2>/dev/null | head -n 1 || true)"
+installed_rw="$(sed -n '/^ReadWritePaths=/{s///p;q}' "$UNIT" 2>/dev/null || true)"
+installed_group="$(sed -n '/^SupplementaryGroups=/{s///p;q}' "$UNIT" 2>/dev/null || true)"
 if [[ -n ${FIM_WATCH_PATH:-} ]]; then
   readonly WATCH_PATH="$FIM_WATCH_PATH"
   readonly RW_PATHS="$PREFIX/data $FIM_WATCH_PATH"
@@ -69,7 +69,10 @@ wait_healthy() {
 [[ $EUID -eq 0 ]] || die "run as root (sudo)"
 command -v systemctl >/dev/null || die "systemd is required"
 command -v curl >/dev/null || die "curl is required"
-if systemctl list-unit-files fim-ipl.service 2>/dev/null | grep -q '^fim-ipl.service'; then
+# systemctl cat, not "list-unit-files | grep -q": under pipefail grep -q can
+# exit before systemctl has written everything, systemctl then dies of
+# SIGPIPE (141) and the check reports a present unit as missing.
+if systemctl cat fim-ipl.service >/dev/null 2>&1; then
   die "unit fim-ipl.service still exists; run deploy/migrate-from-fim-ipl.sh first"
 fi
 getent group "$WEB_GROUP" >/dev/null || die "group '$WEB_GROUP' not found (set FIM_WEB_GROUP)"

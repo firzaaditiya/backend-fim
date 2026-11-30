@@ -84,7 +84,10 @@ old_unit=0
 [[ $apply -eq 1 ]] && trap rollback ERR
 
 # 1. Stop the old service.
-if systemctl list-unit-files fim-ipl.service 2>/dev/null | grep -q '^fim-ipl.service'; then
+# systemctl cat, not "list-unit-files | grep -q": under pipefail grep -q can
+# exit before systemctl has written everything, systemctl then dies of
+# SIGPIPE (141) and the check reports a present unit as missing.
+if systemctl cat fim-ipl.service >/dev/null 2>&1; then
   old_unit=1
   run systemctl disable --now fim-ipl.service
 fi

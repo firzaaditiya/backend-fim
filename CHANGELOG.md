@@ -2,6 +2,25 @@
 
 Format: newest first. Dates are release dates (UTC+7).
 
+## Unreleased (1.8.1)
+
+### Fixed
+
+- `migrate-from-fim-ipl.sh` and `install.sh` could miss an existing
+  `fim-ipl` unit. The check piped `systemctl list-unit-files` into
+  `grep -q` under `pipefail`; when `grep -q` exited before `systemctl` had
+  written all its output, `systemctl` died of SIGPIPE (exit 141) and the
+  pipeline reported the unit as absent. The migration then moved the
+  directories without stopping the old daemon (which kept port 8080, so
+  `install.sh` afterwards could not become healthy), and `install.sh`
+  installed while `fim-ipl` still existed. Both now use
+  `systemctl cat fim-ipl.service`, which also detects a masked unit. Seen
+  on the production host during the v1.8.0 deployment; the host was
+  migrated by stopping `fim-ipl` by hand first.
+- `install.sh` reads `ReadWritePaths`/`SupplementaryGroups` from the
+  installed unit with `sed … q` instead of `sed | head -n 1`, so no
+  early-exit pipe is left in the scripts.
+
 ## 1.8.0 — 2026-11-30
 
 Final release of the v1 line. Scanning, the default 120-second interval,
